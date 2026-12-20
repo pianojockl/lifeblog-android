@@ -2,6 +2,8 @@
 
 package org.pianojockl.lifeblog.ui.detail
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +40,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -46,14 +50,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.LifeblogApp
 import org.pianojockl.lifeblog.data.Attachment
 import org.pianojockl.lifeblog.data.EntryDetail
+import org.pianojockl.lifeblog.data.MissingMedia
 import org.pianojockl.lifeblog.data.shareAttachment
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.FullscreenImageDialog
 import org.pianojockl.lifeblog.ui.components.InlineAudioPlayer
 import org.pianojockl.lifeblog.ui.components.InlineVideoPlayer
 import org.pianojockl.lifeblog.ui.components.RemoteImage
@@ -74,13 +82,48 @@ fun EntryDetailScreen(
     onSaveFeedback: (String) -> Unit = {},
     onDeleteFeedback: () -> Unit = {},
     onClearFeedbackMessage: () -> Unit = {},
+    position: Pair<Int, Int>? = null,
+    onPreviousEntry: (() -> Unit)? = null,
+    onNextEntry: (() -> Unit)? = null,
 ) {
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var fullscreenImage by remember { mutableStateOf<Pair<Attachment, String>?>(null) }
+    var dragTotal by remember { mutableFloatStateOf(0f) }
+    val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
+    val currentPrev by rememberUpdatedState(onPreviousEntry)
+    val currentNext by rememberUpdatedState(onNextEntry)
+    val swipeModifier = Modifier.pointerInput(state.detail?.summary?.id) {
+        detectHorizontalDragGestures(
+            onDragStart = { dragTotal = 0f },
+            onHorizontalDrag = { change, dragAmount ->
+                change.consume()
+                dragTotal += dragAmount
+            },
+            onDragEnd = {
+                if (dragTotal <= -swipeThreshold) currentNext?.invoke()
+                else if (dragTotal >= swipeThreshold) currentPrev?.invoke()
+                dragTotal = 0f
+            },
+            onDragCancel = { dragTotal = 0f },
+        )
+    }
     Scaffold(
+        modifier = swipeModifier,
         topBar = {
             TopAppBar(
-                title = { Text("Eintrag") },
+                title = {
+                    Column {
+                        Text("Eintrag")
+                        if (position != null) {
+                            Text(
+                                "${position.first} von ${position.second} · wischen zum Blättern",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
@@ -126,6 +169,7 @@ fun EntryDetailScreen(
                             showFeedbackDialog = true
                         },
                         onDeleteRequest = { showDeleteConfirm = true },
+                        onOpenImage = { att, url -> fullscreenImage = att to url },
                     )
                 }
             }
@@ -204,6 +248,13 @@ fun EntryDetailScreen(
             },
         )
     }
+    fullscreenImage?.let { (att, url) ->
+        FullscreenImageDialog(
+            attachment = att,
+            path = url,
+            onDismiss = { fullscreenImage = null },
+        )
+    }
 }
 
 @Composable
@@ -225,6 +276,7 @@ private fun EntryDetailContent(
     onOpenContact: (Int) -> Unit,
     onOpenFeedback: () -> Unit,
     onDeleteRequest: () -> Unit,
+    onOpenImage: (Attachment, String) -> Unit,
 ) {
     val e = detail.summary
     LazyColumn(
@@ -267,23 +319,44 @@ private fun EntryDetailContent(
                         )
                     }
                     if (e.contactName != null || e.threadTitle != null) {
-                        Row(
-                            modifier = Modifier.padding(top = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (e.contactId != null && e.contactName != null) {
-                                TextButton(onClick = { onOpenContact(e.contactId) }) {
-                                    Text(e.contactName)
-                                }
-                            } else if (e.contactName != null) {
-                                Text(e.contactName, fontWeight = FontWeight.SemiBold)
-                            }
-                            if (e.threadTitle != null) {
+                        Column(modifier = Modifier.padding(top = 6.dp)) {
+                            if (e.threadKind == "group" && !e.threadTitle.isNullOrBlank()) {
                                 Text(
-                                    " · ${e.threadTitle}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    "Gruppe: ${e.threadTitle}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
                                 )
+                                if (!e.contactName.isNullOrBlank()) {
+                                    val sender = if (e.direction == "out") "Du" else e.contactName
+                                    if (e.contactId != null) {
+                                        TextButton(onClick = { onOpenContact(e.contactId) }) {
+                                            Text("Absender: $sender")
+                                        }
+                                    } else {
+                                        Text(
+                                            "Absender: $sender",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (e.contactId != null && e.contactName != null) {
+                                        TextButton(onClick = { onOpenContact(e.contactId) }) {
+                                            Text(e.contactName)
+                                        }
+                                    } else if (e.contactName != null) {
+                                        Text(e.contactName, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    if (e.threadTitle != null) {
+                                        Text(
+                                            " · ${e.threadTitle}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -362,7 +435,29 @@ private fun EntryDetailContent(
             }
         }
 
+        val thumbnails = e.attachments.filter { it.role == "thumbnail" }
+        val contentAtts = e.attachments.filter {
+            it.role == null || it.role == "content" || it.role == "original" || it.role == "vcard_photo"
+        }
         val text = e.body ?: e.title ?: e.subject
+        if (text.isNullOrBlank() && e.entryType == "message" &&
+            contentAtts.isEmpty() && thumbnails.isEmpty() && detail.missingMedia.isEmpty()
+        ) {
+            item { DetailSection("Inhalt") }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                ) {
+                    Text(
+                        "Leere Nachricht: Im Backup ist kein Text und kein Medium gespeichert. " +
+                            "Das kann z. B. an einer gelöschten Nachricht oder einem Sonderformat liegen.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(14.dp),
+                    )
+                }
+            }
+        }
         if (!text.isNullOrBlank()) {
             item { DetailSection("Inhalt") }
             item {
@@ -410,14 +505,26 @@ private fun EntryDetailContent(
             }
         }
 
-        val thumbnails = e.attachments.filter { it.role == "thumbnail" }
-        val contentAtts = e.attachments.filter {
-            it.role == null || it.role == "content" || it.role == "original" || it.role == "vcard_photo"
-        }
         if (contentAtts.isNotEmpty()) {
             item { DetailSection("Anhänge (${contentAtts.size})") }
             items(contentAtts.size) { idx ->
-                AttachmentRow(attachment = contentAtts[idx], thumbnails = thumbnails)
+                AttachmentRow(
+                    attachment = contentAtts[idx],
+                    thumbnails = thumbnails,
+                    onOpenImage = onOpenImage,
+                )
+            }
+        } else if (thumbnails.isNotEmpty()) {
+            item { DetailSection("Medien (Vorschau)") }
+            items(thumbnails.size) { idx ->
+                ThumbnailPreviewRow(thumbnail = thumbnails[idx], onOpenImage = onOpenImage)
+            }
+        }
+
+        if (detail.missingMedia.isNotEmpty()) {
+            item { DetailSection("Fehlende Medien (${detail.missingMedia.size})") }
+            items(detail.missingMedia.size) { idx ->
+                MissingMediaRow(detail.missingMedia[idx])
             }
         }
 
@@ -508,7 +615,11 @@ private fun EntryDetailContent(
 
 
 @Composable
-private fun AttachmentRow(attachment: Attachment, thumbnails: List<Attachment>) {
+private fun AttachmentRow(
+    attachment: Attachment,
+    thumbnails: List<Attachment>,
+    onOpenImage: (Attachment, String) -> Unit,
+) {
     val context = LocalContext.current
     val container = (context.applicationContext as LifeblogApp).container
     val scope = rememberCoroutineScope()
@@ -519,17 +630,26 @@ private fun AttachmentRow(attachment: Attachment, thumbnails: List<Attachment>) 
     val isImage = a.kind == "image" || mime.startsWith("image/")
     val isVideo = a.kind == "video" || mime.startsWith("video/")
     val isAudio = a.kind == "audio" || mime.startsWith("audio/")
-    val thumbUrl = thumbnails.firstOrNull { it.sha256 == a.sha256 }?.url
-        ?: thumbnails.firstOrNull()?.url
+    val thumbAttachment = thumbnails.firstOrNull { it.sha256 == a.sha256 }
+        ?: thumbnails.firstOrNull()
+    val thumbUrl = thumbAttachment?.url
 
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         when {
             isImage && url != null -> {
                 RemoteImage(
                     path = url,
-                    modifier = Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(12.dp)),
+                    modifier = Modifier.fillMaxWidth().height(230.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onOpenImage(a, url) },
                     contentDescription = a.filename ?: "Bild",
                     contentScale = ContentScale.Fit,
+                )
+                Text(
+                    "Tippen für Vollbild",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
             isVideo && url != null -> {
@@ -547,10 +667,12 @@ private fun AttachmentRow(attachment: Attachment, thumbnails: List<Attachment>) 
             isAudio && url != null -> {
                 InlineAudioPlayer(path = url)
             }
-            thumbUrl != null -> {
+            thumbUrl != null && thumbAttachment != null -> {
                 RemoteImage(
                     path = thumbUrl,
-                    modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(12.dp)),
+                    modifier = Modifier.fillMaxWidth().height(170.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onOpenImage(thumbAttachment, thumbUrl) },
                     contentDescription = a.filename ?: "Vorschau",
                     contentScale = ContentScale.Fit,
                 )
@@ -608,4 +730,107 @@ private fun AttachmentRow(attachment: Attachment, thumbnails: List<Attachment>) 
         }
     }
     HorizontalDivider()
+}
+
+
+@Composable
+private fun ThumbnailPreviewRow(thumbnail: Attachment, onOpenImage: (Attachment, String) -> Unit) {
+    val url = thumbnail.url
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        if (!url.isNullOrBlank()) {
+            RemoteImage(
+                path = url,
+                modifier = Modifier.fillMaxWidth().height(230.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onOpenImage(thumbnail, url) },
+                contentDescription = thumbnail.filename ?: "Vorschaubild",
+                contentScale = ContentScale.Fit,
+            )
+            Text(
+                "Tippen für Vollbild · nur Vorschaubild vorhanden, Originalmedium nicht im Backup enthalten.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    thumbnail.filename ?: "Vorschaubild",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    buildString {
+                        append("Vorschau")
+                        if (!thumbnail.mimeType.isNullOrBlank()) append(" · ${thumbnail.mimeType}")
+                        val size = formatSize(thumbnail.size)
+                        if (size.isNotBlank()) append(" · $size")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun MissingMediaRow(m: MissingMedia) {
+    val kind = missingMediaKind(m)
+    val title = m.mediaName?.takeIf { it.isNotBlank() } ?: kind
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            buildString {
+                append(kind)
+                if (!m.mimeType.isNullOrBlank()) append(" · ${m.mimeType}")
+                val size = formatSize(m.size)
+                if (size.isNotBlank()) append(" · $size")
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            missingMediaExplanation(m),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+    HorizontalDivider()
+}
+
+private fun missingMediaKind(m: MissingMedia): String {
+    val mime = m.mimeType?.lowercase().orEmpty()
+    val name = m.mediaName?.lowercase().orEmpty()
+    return when {
+        mime.startsWith("image/") || name.endsWith(".jpg") || name.endsWith(".jpeg") ||
+            name.endsWith(".png") || name.endsWith(".gif") -> "Bild"
+        mime.startsWith("video/") || name.endsWith(".3gp") || name.endsWith(".mp4") ||
+            name.endsWith(".mov") || name.endsWith(".avi") -> "Video"
+        mime.startsWith("audio/") || name.endsWith(".mp3") || name.endsWith(".ogg") ||
+            name.endsWith(".wav") || name.endsWith(".amr") -> "Audio"
+        else -> "Datei"
+    }
+}
+
+private fun missingMediaExplanation(m: MissingMedia): String {
+    val reason = m.reason.orEmpty().lowercase()
+    return when {
+        reason.contains("skype") ->
+            "Diese Datei wurde per Skype übertragen. Im gesicherten Skype-Backup sind nur die " +
+                "Übertragungsdaten (Name, Größe) gespeichert, nicht die Datei selbst – sie kann " +
+                "daher nicht geöffnet oder abgespielt werden."
+        reason.contains("whatsapp") || reason == "media_not_in_backup" ->
+            "Dieses Medium ist nicht im gesicherten Backup enthalten. Gespeichert sind nur die " +
+                "Nachricht bzw. Metadaten (und ggf. ein Vorschaubild), nicht die Originaldatei."
+        else ->
+            "Dieses Medium ist nicht im Archiv enthalten und kann daher nicht angezeigt oder " +
+                "abgespielt werden."
+    }
 }

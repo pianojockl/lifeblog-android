@@ -71,9 +71,14 @@ fun LifeblogNavHost(container: AppContainer) {
                 onHideUndatedChange = vm::setHideUndated,
                 onSourceChange = vm::setSource,
                 onReloadSources = vm::loadSources,
+                onYearsChange = vm::setYears,
+                onReloadYears = vm::loadYears,
                 onRefresh = vm::refresh,
                 onLoadMore = vm::loadMore,
-                onOpenEntry = { id -> nav.navigate("entry/$id") },
+                onOpenEntry = { id ->
+                    container.entryPager.setContext(state.items.map { it.id }, id)
+                    nav.navigate("entry/$id")
+                },
                 onOpenContact = { id -> nav.navigate("contact/$id") },
                 onOpenSettings = { nav.navigate("settings") },
                 onSelectTab = selectTab,
@@ -113,7 +118,10 @@ fun LifeblogNavHost(container: AppContainer) {
                 onSelectDate = vm::selectDate,
                 onJumpToDate = vm::jumpToDate,
                 onRefresh = vm::refresh,
-                onOpenEntry = { id -> nav.navigate("entry/$id") },
+                onOpenEntry = { id ->
+                    container.entryPager.setContext(state.items.map { it.entryId }.distinct(), id)
+                    nav.navigate("entry/$id")
+                },
                 onOpenSettings = { nav.navigate("settings") },
                 onSelectTab = selectTab,
             )
@@ -151,7 +159,10 @@ fun LifeblogNavHost(container: AppContainer) {
                 onBack = { nav.popBackStack() },
                 onRefresh = { vm.load(reset = true) },
                 onLoadMore = vm::loadMore,
-                onOpenEntry = { eid -> nav.navigate("entry/$eid") },
+                onOpenEntry = { eid ->
+                    container.entryPager.setContext(state.items.map { it.id }, eid)
+                    nav.navigate("entry/$eid")
+                },
                 onOpenContact = { cid -> nav.navigate("contact/$cid") },
             )
         }
@@ -166,6 +177,15 @@ fun LifeblogNavHost(container: AppContainer) {
             }
             val vm: EntryDetailViewModel = viewModel(factory = factory)
             val state by vm.state.collectAsStateWithLifecycle()
+            val pager = container.entryPager
+            val prevId = pager.previousId(id)
+            val nextId = pager.nextId(id)
+            val position = pager.position(id)
+            fun openSibling(newId: Int) {
+                nav.navigate("entry/$newId") {
+                    popUpTo(entry.destination.id) { inclusive = true }
+                }
+            }
             EntryDetailScreen(
                 state = state,
                 onBack = { nav.popBackStack() },
@@ -174,6 +194,9 @@ fun LifeblogNavHost(container: AppContainer) {
                 onSaveFeedback = vm::saveFeedback,
                 onDeleteFeedback = vm::deleteFeedback,
                 onClearFeedbackMessage = vm::clearFeedbackMessage,
+                position = position,
+                onPreviousEntry = prevId?.let { pid -> { openSibling(pid) } },
+                onNextEntry = nextId?.let { nid -> { openSibling(nid) } },
             )
         }
 
@@ -221,9 +244,14 @@ fun LifeblogNavHost(container: AppContainer) {
                 onHideUndatedChange = vm::setHideUndated,
                 onSourceChange = vm::setSource,
                 onReloadSources = vm::loadSources,
+                onYearsChange = vm::setYears,
+                onReloadYears = vm::loadYears,
                 onRefresh = vm::refresh,
                 onLoadMore = vm::loadMore,
-                onOpenEntry = { eid -> nav.navigate("entry/$eid") },
+                onOpenEntry = { eid ->
+                    container.entryPager.setContext(state.items.map { it.id }, eid)
+                    nav.navigate("entry/$eid")
+                },
                 onOpenContact = { cid -> nav.navigate("contact/$cid") },
                 onOpenSettings = { nav.navigate("settings") },
                 title = "Einträge",

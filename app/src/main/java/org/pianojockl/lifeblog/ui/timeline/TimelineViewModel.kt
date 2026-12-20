@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import org.pianojockl.lifeblog.AppContainer
 import org.pianojockl.lifeblog.data.EntrySummary
 import org.pianojockl.lifeblog.data.SourceInfo
+import org.pianojockl.lifeblog.data.YearInfo
 
 data class TimelineUiState(
     val items: List<EntrySummary> = emptyList(),
@@ -35,6 +36,10 @@ data class TimelineUiState(
     val sources: List<SourceInfo> = emptyList(),
     val sourcesLoading: Boolean = false,
     val sourcesError: String? = null,
+    val years: Set<Int> = emptySet(),
+    val availableYears: List<YearInfo> = emptyList(),
+    val yearsLoading: Boolean = false,
+    val yearsError: String? = null,
 )
 
 class TimelineViewModel(
@@ -52,11 +57,36 @@ class TimelineViewModel(
     init {
         load(reset = true)
         loadSources()
+        loadYears()
     }
 
     fun refresh() {
         load(reset = true)
         loadSources()
+        loadYears()
+    }
+
+    fun loadYears() {
+        if (_state.value.yearsLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(yearsLoading = true, yearsError = null) }
+            try {
+                val settings = container.settings.current()
+                val list = withContext(Dispatchers.IO) { container.api(settings).years() }
+                _state.update { it.copy(availableYears = list, yearsLoading = false, yearsError = null) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(yearsLoading = false,
+                        yearsError = e.message ?: "Jahre konnten nicht geladen werden")
+                }
+            }
+        }
+    }
+
+    fun setYears(years: Set<Int>) {
+        if (_state.value.years == years) return
+        _state.update { it.copy(years = years) }
+        load(reset = true)
     }
 
     fun loadSources() {
@@ -151,6 +181,7 @@ class TimelineViewModel(
                         entryType = current.entryType,
                         direction = current.direction,
                         hideUndated = current.hideUndated,
+                        years = current.years,
                         cursor = if (reset) null else current.nextCursor,
                         limit = 50,
                     )

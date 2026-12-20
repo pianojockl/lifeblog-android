@@ -46,6 +46,16 @@ data class LocationInfo(
     val role: String?,
 )
 
+data class MissingMedia(
+    val mediaName: String?,
+    val mimeType: String?,
+    val size: Long?,
+    val filePath: String?,
+    val reason: String?,
+)
+
+data class YearInfo(val year: Int, val count: Int)
+
 data class EntrySummary(
     val id: Int,
     val channel: String,
@@ -61,11 +71,13 @@ data class EntrySummary(
     val contactName: String?,
     val threadId: Int?,
     val threadTitle: String?,
+    val threadKind: String?,
     val attachments: List<Attachment>,
     val location: LocationInfo?,
     val snippet: String?,
     val timestampPrecision: String?,
     val timestampSource: String?,
+    val missingMedia: List<MissingMedia> = emptyList(),
 )
 
 data class TimelinePage(
@@ -264,6 +276,7 @@ data class EntryDetail(
     val sources: List<ProvenanceSource>,
     val attributesPreview: String?,
     val feedback: EntryFeedback? = null,
+    val missingMedia: List<MissingMedia> = emptyList(),
 )
 
 object ApiParser {
@@ -295,11 +308,20 @@ object ApiParser {
         )
     }
 
+    fun missingMedia(o: JSONObject): MissingMedia = MissingMedia(
+        mediaName = o.str("media_name"),
+        mimeType = o.str("mime_type"),
+        size = o.longOrNull("size"),
+        filePath = o.str("file_path"),
+        reason = o.str("reason"),
+    )
+
     fun entry(o: JSONObject): EntrySummary {
         val contact = o.optJSONObject("contact")
         val thread = o.optJSONObject("thread")
         val attachments = o.optArray("attachments").objects().map { attachment(it) }
         val locations = o.optArray("locations").objects().mapNotNull { location(it) }
+        val missing = o.optArray("missing_media").objects().map { missingMedia(it) }
         return EntrySummary(
             id = o.getInt("id"),
             channel = o.str("channel") ?: "",
@@ -315,11 +337,13 @@ object ApiParser {
             contactName = contact?.str("name"),
             threadId = thread.idOrNull(),
             threadTitle = thread?.str("title"),
+            threadKind = thread?.str("kind"),
             attachments = attachments,
             location = location(o.optJSONObject("location")) ?: locations.firstOrNull(),
             snippet = o.str("snippet"),
             timestampPrecision = o.str("timestamp_precision"),
             timestampSource = o.str("timestamp_source"),
+            missingMedia = missing,
         )
     }
 
@@ -454,6 +478,13 @@ object ApiParser {
         )
     }
 
+    fun years(json: String): List<YearInfo> {
+        val o = JSONObject(json)
+        return o.optArray("items").objects().map {
+            YearInfo(year = it.optInt("year"), count = it.optInt("count", 0))
+        }
+    }
+
     fun sources(json: String): List<SourceInfo> {
         val o = JSONObject(json)
         return o.optArray("items").objects().map {
@@ -565,6 +596,7 @@ object ApiParser {
                 updatedAtUtc = it.str("updated_at_utc"),
             )
         }
+        val missing = o.optArray("missing_media").objects().map { missingMedia(it) }
         return EntryDetail(
             summary = summary,
             participants = participants,
@@ -574,6 +606,7 @@ object ApiParser {
             sources = sources,
             attributesPreview = attrs?.toString(),
             feedback = feedback,
+            missingMedia = missing,
         )
     }
 

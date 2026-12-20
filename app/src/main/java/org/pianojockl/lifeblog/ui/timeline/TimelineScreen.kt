@@ -3,6 +3,7 @@
 package org.pianojockl.lifeblog.ui.timeline
 
 import android.app.DatePickerDialog
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
@@ -60,6 +62,7 @@ import org.pianojockl.lifeblog.data.Attachment
 import org.pianojockl.lifeblog.data.EntrySummary
 import org.pianojockl.lifeblog.ui.channelLabel
 import org.pianojockl.lifeblog.ui.components.EndOfListFooter
+import org.pianojockl.lifeblog.ui.components.FullscreenImageDialog
 import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
@@ -121,6 +124,8 @@ fun TimelineScreen(
     onHideUndatedChange: (Boolean) -> Unit = {},
     onSourceChange: (String?) -> Unit = {},
     onReloadSources: () -> Unit = {},
+    onYearsChange: (Set<Int>) -> Unit = {},
+    onReloadYears: () -> Unit = {},
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenEntry: (Int) -> Unit,
@@ -134,6 +139,8 @@ fun TimelineScreen(
     val context = LocalContext.current
     var filtersOpen by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
+    var showYearDialog by remember { mutableStateOf(false) }
+    var fullscreenImage by remember { mutableStateOf<Attachment?>(null) }
     val listState = rememberLazyListState()
     val selectedSource = remember(state.sources, state.sourceKey) {
         state.sources.firstOrNull { it.sourceKey == state.sourceKey }
@@ -227,6 +234,27 @@ fun TimelineScreen(
                         },
                     )
                 }
+                item(key = "year-filter") {
+                    FilterChip(
+                        selected = state.years.isNotEmpty(),
+                        onClick = { showYearDialog = true },
+                        label = {
+                            Text(
+                                if (state.years.isEmpty()) "Jahr…"
+                                else "Jahr: ${state.years.sorted().joinToString(", ")}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.DateRange,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                }
                 item(key = "hide-undated") {
                     FilterChip(
                         selected = state.hideUndated,
@@ -274,19 +302,50 @@ fun TimelineScreen(
                     }
                 }
             }
+            if (state.years.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Nur Jahre: ${state.years.sorted().joinToString(", ")}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = { onYearsChange(emptySet()) },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.Default.DateRange, contentDescription = "Jahresfilter entfernen")
+                    }
+                }
+            }
             if (filtersOpen) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    OutlinedButton(onClick = { showSourceDialog = true }) {
-                        Icon(Icons.Default.Folder, contentDescription = null,
-                            modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (state.sourceKey == null) "Quelle wählen…"
-                            else "Quelle ändern…",
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showSourceDialog = true }) {
+                            Icon(Icons.Default.Folder, contentDescription = null,
+                                modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (state.sourceKey == null) "Quelle…"
+                                else "Quelle ändern…",
+                            )
+                        }
+                        OutlinedButton(onClick = { showYearDialog = true }) {
+                            Icon(Icons.Default.DateRange, contentDescription = null,
+                                modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (state.years.isEmpty()) "Jahr…"
+                                else "Jahr ändern…",
+                            )
+                        }
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -367,6 +426,7 @@ fun TimelineScreen(
                                 entry = entry,
                                 onClick = { onOpenEntry(entry.id) },
                                 onContactClick = entry.contactId?.let { id -> { onOpenContact(id) } },
+                                onImageClick = { fullscreenImage = it },
                             )
                         }
                         if (state.hasMore) {
@@ -393,7 +453,30 @@ fun TimelineScreen(
             onReload = onReloadSources,
         )
     }
-
+    if (showYearDialog) {
+        YearPickerDialog(
+            years = state.availableYears,
+            selected = state.years,
+            loading = state.yearsLoading,
+            error = state.yearsError,
+            onApply = { years ->
+                onYearsChange(years)
+                showYearDialog = false
+            },
+            onDismiss = { showYearDialog = false },
+            onReload = onReloadYears,
+        )
+    }
+    fullscreenImage?.let { att ->
+        val url = att.url
+        if (!url.isNullOrBlank()) {
+            FullscreenImageDialog(
+                attachment = att,
+                path = url,
+                onDismiss = { fullscreenImage = null },
+            )
+        }
+    }
 }
 
 @Composable
@@ -401,12 +484,24 @@ fun EntryCard(
     entry: EntrySummary,
     onClick: () -> Unit,
     onContactClick: (() -> Unit)?,
+    onImageClick: ((Attachment) -> Unit)? = null,
 ) {
-    val preview = cleanPreview(entry.body).ifEmpty {
+    val previewText = cleanPreview(entry.body).ifEmpty {
         cleanPreview(entry.snippet).ifEmpty {
-            cleanPreview(entry.title).ifEmpty { cleanPreview(entry.subject).ifEmpty { "(kein Text)" } }
+            cleanPreview(entry.title).ifEmpty { cleanPreview(entry.subject) }
         }
     }
+    val preview: String? = when {
+        previewText.isNotBlank() -> previewText
+        entry.entryType == "call" -> null
+        entry.entryType == "message" && entry.attachments.isEmpty() && entry.missingMedia.isEmpty() ->
+            "Leere Nachricht – im Backup ist kein Inhalt gespeichert."
+        else -> null
+    }
+    val isGroup = entry.threadKind == "group"
+    val groupTitle = entry.threadTitle?.takeIf { it.isNotBlank() }
+    val who = entry.contactName?.takeIf { it.isNotBlank() }
+        ?: entry.threadTitle?.takeIf { it.isNotBlank() }
     val thumb = previewAttachment(entry)
     val hasVideo = entry.attachments.any { it.kind == "video" && (it.role == "content" || it.role == "original") }
     Card(
@@ -416,10 +511,14 @@ fun EntryCard(
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
             if (thumb != null) {
-                Box {
+                Box(
+                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)).then(
+                        if (onImageClick != null) Modifier.clickable { onImageClick(thumb) } else Modifier
+                    )
+                ) {
                     RemoteImage(
                         path = thumb.url,
-                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)),
+                        modifier = Modifier.fillMaxSize(),
                         contentDescription = "Vorschau",
                     )
                     if (hasVideo) {
@@ -446,6 +545,10 @@ fun EntryCard(
                         Text(" · $st", style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    if (isGroup) {
+                        Text(" · Gruppe", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary)
+                    }
                     Spacer(Modifier.weight(1f))
                     Text(
                         formatDateTime(entry.timestampLocal),
@@ -457,9 +560,16 @@ fun EntryCard(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val who = entry.contactName ?: entry.threadTitle
-                    if (!who.isNullOrBlank()) {
-                        if (onContactClick != null) {
+                    if (isGroup && groupTitle != null) {
+                        Text(
+                            "Gruppe: $groupTitle",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    } else if (!who.isNullOrBlank()) {
+                        if (onContactClick != null && !isGroup) {
                             TextButton(
                                 onClick = onContactClick,
                                 contentPadding = PaddingValues(0.dp),
@@ -483,13 +593,29 @@ fun EntryCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Text(
-                    preview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+                if (isGroup) {
+                    val sender = when {
+                        entry.direction == "out" -> "von Dir"
+                        !entry.contactName.isNullOrBlank() -> "von ${entry.contactName}"
+                        else -> null
+                    }
+                    if (sender != null) {
+                        Text(
+                            sender,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (!preview.isNullOrBlank()) {
+                    Text(
+                        preview,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
                 val meta = buildList {
                     val contentAtts = entry.attachments.filter {
                         it.role == null || it.role == "content" || it.role == "original" || it.role == "vcard_photo"
@@ -497,6 +623,9 @@ fun EntryCard(
                     if (contentAtts.isNotEmpty()) {
                         val first = contentAtts.first()
                         add("📎 ${contentAtts.size} · ${subtypeLabel(first.kind)} ${formatSize(first.size)}")
+                    }
+                    if (entry.missingMedia.isNotEmpty()) {
+                        add("⚠ Medium nicht im Backup")
                     }
                     entry.location?.let { loc ->
                         val label = loc.label ?: loc.address

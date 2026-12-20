@@ -147,6 +147,7 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
         entryType: String? = null,
         direction: String? = null,
         hideUndated: Boolean = false,
+        years: Set<Int> = emptySet(),
         cursor: String? = null,
         limit: Int = 50,
     ): TimelinePage {
@@ -165,6 +166,7 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
                 if (!entryType.isNullOrBlank()) put("type", entryType)
                 if (!direction.isNullOrBlank()) put("direction", direction)
                 if (hideUndated) put("undated", "exclude")
+                if (years.isNotEmpty()) put("year", years.sorted().joinToString(","))
                 if (!cursor.isNullOrBlank()) put("cursor", cursor)
             },
         )
@@ -174,6 +176,8 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
     fun entryDetail(id: Int): EntryDetail = ApiParser.entryDetail(getCached("/api/v1/entries/$id"))
 
     fun sources(): List<SourceInfo> = ApiParser.sources(getCached("/api/v1/sources"))
+
+    fun years(): List<YearInfo> = ApiParser.years(getCached("/api/v1/years"))
 
     fun saveFeedback(entryId: Int, body: String): EntryFeedback? {
         val payload = JSONObject().put("body", body)
