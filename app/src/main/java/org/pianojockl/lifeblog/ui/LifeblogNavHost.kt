@@ -171,6 +171,9 @@ fun LifeblogNavHost(container: AppContainer) {
                 onBack = { nav.popBackStack() },
                 onRefresh = vm::load,
                 onOpenContact = { cid -> nav.navigate("contact/$cid") },
+                onSaveFeedback = vm::saveFeedback,
+                onDeleteFeedback = vm::deleteFeedback,
+                onClearFeedbackMessage = vm::clearFeedbackMessage,
             )
         }
 

@@ -175,6 +175,16 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
 
     fun sources(): List<SourceInfo> = ApiParser.sources(getCached("/api/v1/sources"))
 
+    fun saveFeedback(entryId: Int, body: String): EntryFeedback? {
+        val payload = JSONObject().put("body", body)
+        return ApiParser.feedback(sendJson("PUT", "/api/v1/entries/$entryId/feedback", payload))
+    }
+
+    fun deleteFeedback(entryId: Int): Boolean {
+        val text = sendJson("DELETE", "/api/v1/entries/$entryId/feedback", JSONObject())
+        return runCatching { JSONObject(text).optBoolean("deleted", false) }.getOrDefault(false)
+    }
+
     fun contacts(query: String? = null, cursor: Int? = null, limit: Int = 100): Pair<List<ContactSummary>, Int?> {
         val json = getCached(
             "/api/v1/contacts",

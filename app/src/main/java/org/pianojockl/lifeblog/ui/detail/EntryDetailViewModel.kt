@@ -16,6 +16,8 @@ data class EntryDetailState(
     val detail: EntryDetail? = null,
     val loading: Boolean = true,
     val error: String? = null,
+    val feedbackSaving: Boolean = false,
+    val feedbackMessage: String? = null,
 )
 
 class EntryDetailViewModel(
@@ -35,12 +37,72 @@ class EntryDetailViewModel(
                 val detail = withContext(Dispatchers.IO) {
                     container.api(settings).entryDetail(entryId)
                 }
-                _state.value = EntryDetailState(detail = detail, loading = false, error = null)
+                _state.update { st ->
+                    st.copy(detail = detail, loading = false, error = null)
+                }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(loading = false, error = e.message ?: "Verbindung fehlgeschlagen")
                 }
             }
         }
+    }
+
+    fun saveFeedback(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            _state.update { it.copy(feedbackSaving = true, feedbackMessage = null) }
+            try {
+                val settings = container.settings.current()
+                val saved = withContext(Dispatchers.IO) {
+                    container.api(settings).saveFeedback(entryId, trimmed)
+                }
+                _state.update { st ->
+                    st.copy(
+                        detail = st.detail?.copy(feedback = saved),
+                        feedbackSaving = false,
+                        feedbackMessage = "Feedback gespeichert",
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        feedbackSaving = false,
+                        feedbackMessage = "Fehler: ${e.message ?: "Speichern fehlgeschlagen"}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun deleteFeedback() {
+        viewModelScope.launch {
+            _state.update { it.copy(feedbackSaving = true, feedbackMessage = null) }
+            try {
+                val settings = container.settings.current()
+                withContext(Dispatchers.IO) {
+                    container.api(settings).deleteFeedback(entryId)
+                }
+                _state.update { st ->
+                    st.copy(
+                        detail = st.detail?.copy(feedback = null),
+                        feedbackSaving = false,
+                        feedbackMessage = "Feedback gelöscht",
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        feedbackSaving = false,
+                        feedbackMessage = "Fehler: ${e.message ?: "Löschen fehlgeschlagen"}",
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearFeedbackMessage() {
+        _state.update { it.copy(feedbackMessage = null) }
     }
 }

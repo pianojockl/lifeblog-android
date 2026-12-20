@@ -249,6 +249,12 @@ data class ProvenanceSource(
     val archivedPath: String?,
 )
 
+data class EntryFeedback(
+    val body: String,
+    val createdAtUtc: String?,
+    val updatedAtUtc: String?,
+)
+
 data class EntryDetail(
     val summary: EntrySummary,
     val participants: List<Participant>,
@@ -257,6 +263,7 @@ data class EntryDetail(
     val calendar: CalendarInfo?,
     val sources: List<ProvenanceSource>,
     val attributesPreview: String?,
+    val feedback: EntryFeedback? = null,
 )
 
 object ApiParser {
@@ -551,6 +558,13 @@ object ApiParser {
             )
         }
         val attrs = o.optJSONObject("attributes")
+        val feedback = o.optJSONObject("feedback")?.let {
+            EntryFeedback(
+                body = it.str("body") ?: "",
+                createdAtUtc = it.str("created_at_utc"),
+                updatedAtUtc = it.str("updated_at_utc"),
+            )
+        }
         return EntryDetail(
             summary = summary,
             participants = participants,
@@ -559,6 +573,17 @@ object ApiParser {
             calendar = calendar,
             sources = sources,
             attributesPreview = attrs?.toString(),
+            feedback = feedback,
+        )
+    }
+
+    fun feedback(json: String): EntryFeedback? {
+        val o = JSONObject(json)
+        val body = o.str("body") ?: return null
+        return EntryFeedback(
+            body = body,
+            createdAtUtc = o.str("created_at_utc"),
+            updatedAtUtc = o.str("updated_at_utc"),
         )
     }
 }

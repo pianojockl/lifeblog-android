@@ -18,8 +18,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,6 +30,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,7 +71,12 @@ fun EntryDetailScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onOpenContact: (Int) -> Unit,
+    onSaveFeedback: (String) -> Unit = {},
+    onDeleteFeedback: () -> Unit = {},
+    onClearFeedbackMessage: () -> Unit = {},
 ) {
+    var showFeedbackDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -77,6 +87,12 @@ fun EntryDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        onClearFeedbackMessage()
+                        showFeedbackDialog = true
+                    }) {
+                        Icon(Icons.Default.Feedback, contentDescription = "Feedback geben")
+                    }
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
                     }
@@ -99,9 +115,94 @@ fun EntryDetailScreen(
                 }
             }
             else -> {
-                state.detail?.let { EntryDetailContent(it, Modifier.padding(padding), onOpenContact) }
+                state.detail?.let {
+                    EntryDetailContent(
+                        detail = it,
+                        state = state,
+                        modifier = Modifier.padding(padding),
+                        onOpenContact = onOpenContact,
+                        onOpenFeedback = {
+                            onClearFeedbackMessage()
+                            showFeedbackDialog = true
+                        },
+                        onDeleteRequest = { showDeleteConfirm = true },
+                    )
+                }
             }
         }
+    }
+
+    val detail = state.detail
+    if (showFeedbackDialog && detail != null) {
+        val existing = detail.feedback
+        var text by remember(existing?.body) { mutableStateOf(existing?.body ?: "") }
+        AlertDialog(
+            onDismissRequest = { if (!state.feedbackSaving) showFeedbackDialog = false },
+            title = { Text(if (existing == null) "Feedback geben" else "Feedback bearbeiten") },
+            text = {
+                Column {
+                    Text(
+                        "Dein Feedback wird auf dem Server gespeichert und kann später gemeinsam ausgewertet werden.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        enabled = !state.feedbackSaving,
+                        minLines = 4,
+                        maxLines = 8,
+                        placeholder = {
+                            Text("Was soll an diesem Eintrag geändert werden? (z. B. Kanal, Zuordnung, Text, Datum, Quelle …)")
+                        },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSaveFeedback(text.trim())
+                        showFeedbackDialog = false
+                    },
+                    enabled = text.isNotBlank() && !state.feedbackSaving,
+                ) { Text("Speichern") }
+            },
+            dismissButton = {
+                Row {
+                    if (existing != null) {
+                        TextButton(
+                            onClick = {
+                                showFeedbackDialog = false
+                                showDeleteConfirm = true
+                            },
+                            enabled = !state.feedbackSaving,
+                        ) { Text("Löschen") }
+                    }
+                    TextButton(
+                        onClick = { showFeedbackDialog = false },
+                        enabled = !state.feedbackSaving,
+                    ) { Text("Abbrechen") }
+                }
+            },
+        )
+    }
+
+    if (showDeleteConfirm && detail != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Feedback löschen?") },
+            text = { Text("Das gespeicherte Feedback zu diesem Eintrag wird entfernt.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    onDeleteFeedback()
+                }) { Text("Löschen") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Abbrechen") }
+            },
+        )
     }
 }
 
@@ -117,7 +218,14 @@ private fun DetailSection(title: String) {
 }
 
 @Composable
-private fun EntryDetailContent(detail: EntryDetail, modifier: Modifier, onOpenContact: (Int) -> Unit) {
+private fun EntryDetailContent(
+    detail: EntryDetail,
+    state: EntryDetailState,
+    modifier: Modifier,
+    onOpenContact: (Int) -> Unit,
+    onOpenFeedback: () -> Unit,
+    onDeleteRequest: () -> Unit,
+) {
     val e = detail.summary
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -178,6 +286,77 @@ private fun EntryDetailContent(detail: EntryDetail, modifier: Modifier, onOpenCo
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        item { DetailSection("Feedback") }
+        item {
+            val fb = detail.feedback
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    if (fb != null) {
+                        Text(fb.body, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Gespeichert: ${formatDateTime(fb.updatedAtUtc ?: fb.createdAtUtc)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            OutlinedButton(onClick = onOpenFeedback, enabled = !state.feedbackSaving) {
+                                Icon(Icons.Default.Edit, contentDescription = null,
+                                    modifier = Modifier.size(18.dp))
+                                Text(" Bearbeiten")
+                            }
+                            TextButton(onClick = onDeleteRequest, enabled = !state.feedbackSaving) {
+                                Text("Löschen")
+                            }
+                        }
+                    } else {
+                        Text(
+                            "Noch kein Feedback zu diesem Eintrag.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = onOpenFeedback,
+                            enabled = !state.feedbackSaving,
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            Icon(Icons.Default.Feedback, contentDescription = null,
+                                modifier = Modifier.size(18.dp))
+                            Text(" Feedback geben")
+                        }
+                    }
+                    if (state.feedbackSaving) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 6.dp),
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text(
+                                " Speichert…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    state.feedbackMessage?.let { msg ->
+                        Text(
+                            msg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (msg.startsWith("Fehler")) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
                     }
                 }
             }
