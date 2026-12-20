@@ -84,7 +84,6 @@ fun InlineVideoPlayer(path: String, modifier: Modifier = Modifier) {
                         setMediaController(controller)
                         setOnPreparedListener { mp ->
                             mp.isLooping = false
-                            controller.show(0)
                         }
                         setOnErrorListener { _, what, extra ->
                             error = "Video kann nicht abgespielt werden ($what/$extra)"

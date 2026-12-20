@@ -51,14 +51,15 @@ fun attachmentFilename(att: Attachment): String {
 /** Downloads the attachment (if needed) and opens the Android share sheet. */
 suspend fun shareAttachment(context: Context, container: AppContainer, att: Attachment): Boolean {
     val url = att.url ?: return false
-    val bytes = container.media.fetchBytes(url) ?: return false
-    return withContext(Dispatchers.IO) {
+    val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+    val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+    dir.listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
+    val file = File(dir, attachmentFilename(att))
+    if (!file.isFile || file.length() == 0L) {
+        if (!container.media.downloadToFile(url, file)) return false
+    }
+    return withContext(Dispatchers.Main) {
         try {
-            val dir = File(context.cacheDir, "shared").apply { mkdirs() }
-            val cutoff = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
-            dir.listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
-            val file = File(dir, attachmentFilename(att))
-            file.writeBytes(bytes)
             val uri: Uri = FileProvider.getUriForFile(
                 context, "${context.packageName}.fileprovider", file,
             )
