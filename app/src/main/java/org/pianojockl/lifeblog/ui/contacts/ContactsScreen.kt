@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -36,7 +37,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.data.ContactSummary
+import org.pianojockl.lifeblog.ui.components.EndOfListFooter
+import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
+import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
 import org.pianojockl.lifeblog.ui.components.TopTab
 import org.pianojockl.lifeblog.ui.schemeLabel
 
@@ -50,6 +54,7 @@ fun ContactsScreen(
     onOpenSettings: () -> Unit,
     onSelectTab: (TopTab) -> Unit,
 ) {
+    val listState = rememberLazyListState()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -109,7 +114,13 @@ fun ContactsScreen(
                     }
                 }
                 else -> {
+                    InfiniteScrollHandler(
+                        listState = listState,
+                        enabled = state.hasMore && !state.loading && !state.loadingMore,
+                        onLoadMore = onLoadMore,
+                    )
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -118,12 +129,9 @@ fun ContactsScreen(
                             ContactCard(contact = contact, onClick = { onOpenContact(contact.id) })
                         }
                         if (state.hasMore) {
-                            item {
-                                Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                    if (state.loadingMore) CircularProgressIndicator()
-                                    else Button(onClick = onLoadMore) { Text("Mehr laden") }
-                                }
-                            }
+                            item(key = "loading-more") { LoadingMoreFooter(loading = true) }
+                        } else if (state.items.isNotEmpty()) {
+                            item(key = "end-of-list") { EndOfListFooter("Ende der Personenliste") }
                         }
                     }
                 }

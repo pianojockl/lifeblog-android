@@ -29,6 +29,7 @@ data class TimelineUiState(
     val to: String? = null,
     val entryType: String? = null,
     val direction: String? = null,
+    val hideUndated: Boolean = false,
 )
 
 class TimelineViewModel(
@@ -81,6 +82,12 @@ class TimelineViewModel(
         load(reset = true)
     }
 
+    fun setHideUndated(hide: Boolean) {
+        if (_state.value.hideUndated == hide) return
+        _state.update { it.copy(hideUndated = hide) }
+        load(reset = true)
+    }
+
     fun loadMore() {
         val s = _state.value
         if (s.loading || s.loadingMore || !s.hasMore || s.nextCursor == null) return
@@ -110,6 +117,7 @@ class TimelineViewModel(
                         to = current.to,
                         entryType = current.entryType,
                         direction = current.direction,
+                        hideUndated = current.hideUndated,
                         cursor = if (reset) null else current.nextCursor,
                         limit = 50,
                     )

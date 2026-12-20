@@ -145,6 +145,7 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
         to: String? = null,
         entryType: String? = null,
         direction: String? = null,
+        hideUndated: Boolean = false,
         cursor: String? = null,
         limit: Int = 50,
     ): TimelinePage {
@@ -161,6 +162,7 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
                 if (!to.isNullOrBlank()) put("to", to)
                 if (!entryType.isNullOrBlank()) put("type", entryType)
                 if (!direction.isNullOrBlank()) put("direction", direction)
+                if (hideUndated) put("undated", "exclude")
                 if (!cursor.isNullOrBlank()) put("cursor", cursor)
             },
         )

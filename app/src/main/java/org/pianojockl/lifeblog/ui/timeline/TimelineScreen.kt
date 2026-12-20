@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +58,10 @@ import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.data.Attachment
 import org.pianojockl.lifeblog.data.EntrySummary
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.EndOfListFooter
+import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
+import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
 import org.pianojockl.lifeblog.ui.components.RemoteImage
 import org.pianojockl.lifeblog.ui.components.TopTab
 import org.pianojockl.lifeblog.ui.directionLabel
@@ -72,6 +76,7 @@ private val CHANNELS = listOf(
     null to "Alle",
     "sms" to "SMS",
     "mms" to "MMS",
+    "email" to "E-Mail",
     "whatsapp" to "WhatsApp",
     "skype" to "Skype",
     "calendar" to "Kalender",
@@ -112,6 +117,7 @@ fun TimelineScreen(
     onDateRangeChange: (String?, String?) -> Unit,
     onEntryTypeChange: (String?) -> Unit,
     onDirectionChange: (String?) -> Unit,
+    onHideUndatedChange: (Boolean) -> Unit = {},
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenEntry: (Int) -> Unit,
@@ -124,6 +130,7 @@ fun TimelineScreen(
 ) {
     val context = LocalContext.current
     var filtersOpen by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
 
     fun pickDate(initial: String?, onPicked: (String) -> Unit) {
         val zone = ZoneId.systemDefault()
@@ -189,6 +196,13 @@ fun TimelineScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item(key = "hide-undated") {
+                    FilterChip(
+                        selected = state.hideUndated,
+                        onClick = { onHideUndatedChange(!state.hideUndated) },
+                        label = { Text("Ohne Datum ausblenden") },
+                    )
+                }
                 items(CHANNELS) { (value, label) ->
                     FilterChip(
                         selected = state.channel == value,
@@ -265,7 +279,13 @@ fun TimelineScreen(
                     }
                 }
                 else -> {
+                    InfiniteScrollHandler(
+                        listState = listState,
+                        enabled = state.hasMore && !state.loading && !state.loadingMore,
+                        onLoadMore = onLoadMore,
+                    )
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -278,23 +298,9 @@ fun TimelineScreen(
                             )
                         }
                         if (state.hasMore) {
-                            item {
-                                Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                                    if (state.loadingMore) {
-                                        CircularProgressIndicator()
-                                    } else {
-                                        Button(onClick = onLoadMore) { Text("Mehr laden") }
-                                    }
-                                }
-                            }
+                            item(key = "loading-more") { LoadingMoreFooter(loading = true) }
                         } else if (state.items.isNotEmpty()) {
-                            item {
-                                Text(
-                                    "Ende des Verlaufs",
-                                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            item(key = "end-of-list") { EndOfListFooter("Ende des Verlaufs") }
                         }
                     }
                 }

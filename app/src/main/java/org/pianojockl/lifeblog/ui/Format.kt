@@ -47,6 +47,7 @@ fun formatSize(bytes: Long?): String {
 fun channelLabel(channel: String): String = when (channel) {
     "sms" -> "SMS"
     "mms" -> "MMS"
+    "email" -> "E-Mail"
     "media" -> "Medien"
     "whatsapp" -> "WhatsApp"
     "skype" -> "Skype"
@@ -60,6 +61,7 @@ fun subtypeLabel(subtype: String?): String = when (subtype) {
     null, "" -> ""
     "sms" -> "SMS"
     "mms" -> "MMS"
+    "email" -> "E-Mail"
     "text" -> "Text"
     "chat" -> "Chat"
     "image" -> "Bild"
