@@ -217,6 +217,7 @@ fun LifeblogNavHost(container: AppContainer) {
                 onOpenEntries = { cid -> nav.navigate("contactTimeline/$cid") },
                 onOpenContact = { cid -> nav.navigate("contact/$cid") },
                 onSetOverride = vm::setOverride,
+                onSetNotes = vm::setNotes,
                 onSearchMerge = vm::searchMergeContacts,
                 onMerge = vm::mergeWith,
                 onSplit = vm::split,

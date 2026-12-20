@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -50,6 +52,8 @@ import org.pianojockl.lifeblog.data.ContactDetail
 import org.pianojockl.lifeblog.data.ContactIdentifier
 import org.pianojockl.lifeblog.data.ContactName
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.CollapsibleSection
+import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.formatTimeRange
 import org.pianojockl.lifeblog.ui.nameKindLabel
@@ -63,12 +67,14 @@ fun ContactDetailScreen(
     onOpenEntries: (Int) -> Unit,
     onOpenContact: (Int) -> Unit = {},
     onSetOverride: (String?) -> Unit,
+    onSetNotes: (String?) -> Unit = {},
     onSearchMerge: (String) -> Unit,
     onMerge: (Int) -> Unit,
     onSplit: (List<Pair<String, String>>, String?) -> Unit,
     onClearMessage: () -> Unit = {},
 ) {
     var showOverrideDialog by remember { mutableStateOf(false) }
+    var showNotesDialog by remember { mutableStateOf(false) }
     var showMergeDialog by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
 
@@ -112,6 +118,7 @@ fun ContactDetailScreen(
                         modifier = Modifier.padding(padding),
                         onOpenEntries = onOpenEntries,
                         onEditName = { showOverrideDialog = true },
+                        onEditNotes = { showNotesDialog = true },
                         onMergeClick = { showMergeDialog = true },
                         onSplitClick = { showSplitDialog = true },
                     )
@@ -157,6 +164,48 @@ fun ContactDetailScreen(
                         }) { Text("Override entfernen") }
                     }
                     TextButton(onClick = { showOverrideDialog = false }) { Text("Abbrechen") }
+                }
+            },
+        )
+    }
+
+    if (showNotesDialog && detail != null) {
+        var notes by remember { mutableStateOf(detail.summary.notes ?: "") }
+        AlertDialog(
+            onDismissRequest = { showNotesDialog = false },
+            title = { Text("Notizen zur Person") },
+            text = {
+                Column {
+                    Text(
+                        "Freie Notizen (nur lokal auf dem Server gespeichert), z. B. Hinweise zur Zuordnung oder Klärung von Namen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Notizen") },
+                        minLines = 4,
+                        maxLines = 8,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSetNotes(notes.trim().ifBlank { null })
+                    showNotesDialog = false
+                }) { Text("Speichern") }
+            },
+            dismissButton = {
+                Row {
+                    if (!detail.summary.notes.isNullOrBlank()) {
+                        TextButton(onClick = {
+                            onSetNotes(null)
+                            showNotesDialog = false
+                        }) { Text("Leeren") }
+                    }
+                    TextButton(onClick = { showNotesDialog = false }) { Text("Abbrechen") }
                 }
             },
         )
@@ -301,13 +350,17 @@ private fun ContactDetailContent(
     modifier: Modifier,
     onOpenEntries: (Int) -> Unit,
     onEditName: () -> Unit,
+    onEditNotes: () -> Unit,
     onMergeClick: () -> Unit,
     onSplitClick: () -> Unit,
 ) {
     val s = detail.summary
+    val listState = rememberLazyListState()
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item {
@@ -339,14 +392,19 @@ private fun ContactDetailContent(
                     if (!s.notes.isNullOrBlank()) {
                         Text(s.notes, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(top = 10.dp),
                     ) {
-                        OutlinedButton(onClick = onEditName, enabled = !state.busy) { Text("Name") }
-                        OutlinedButton(onClick = onMergeClick, enabled = !state.busy) { Text("Zusammenführen") }
-                        if (s.identifiers.count { it.scheme != "name" } > 1) {
-                            OutlinedButton(onClick = onSplitClick, enabled = !state.busy) { Text("Aufteilen") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onEditName, enabled = !state.busy) { Text("Name") }
+                            OutlinedButton(onClick = onEditNotes, enabled = !state.busy) { Text("Notizen") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onMergeClick, enabled = !state.busy) { Text("Zusammenführen") }
+                            if (s.identifiers.count { it.scheme != "name" } > 1) {
+                                OutlinedButton(onClick = onSplitClick, enabled = !state.busy) { Text("Aufteilen") }
+                            }
                         }
                     }
                     if (state.message != null) {
@@ -431,42 +489,52 @@ private fun ContactDetailContent(
         }
 
         if (detail.nameObservations.isNotEmpty() || detail.identifierObservations.isNotEmpty()) {
-            item { SectionTitle("Beobachtete Änderungen") }
-            val nameObs = detail.nameObservations.take(15)
-            items(nameObs.size) { idx ->
-                val o = nameObs[idx]
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                    Text(
-                        formatDateTime(o.observedAtUtc),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(130.dp),
-                    )
-                    Text(
-                        "${o.name} (${nameKindLabel(o.kind)})",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-            val identObs = detail.identifierObservations.take(15)
-            items(identObs.size) { idx ->
-                val o = identObs[idx]
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                    Text(
-                        formatDateTime(o.observedAtUtc),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(130.dp),
-                    )
-                    Text(
-                        "${o.rawValue ?: o.value} (${schemeLabel(o.scheme)})",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
-                    )
+            item {
+                CollapsibleSection(
+                    title = "Beobachtete Änderungen",
+                    badge = "${detail.nameObservations.size + detail.identifierObservations.size}",
+                    initiallyExpanded = false,
+                ) {
+                    Column {
+                        detail.nameObservations.take(20).forEach { o ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                                Text(
+                                    formatDateTime(o.observedAtUtc),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(130.dp),
+                                )
+                                Text(
+                                    "${o.name} (${nameKindLabel(o.kind)})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        detail.identifierObservations.take(20).forEach { o ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                                Text(
+                                    formatDateTime(o.observedAtUtc),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(130.dp),
+                                )
+                                Text(
+                                    "${o.rawValue ?: o.value} (${schemeLabel(o.scheme)})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+    VerticalScrollbar(
+        listState = listState,
+        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+    )
     }
 }
 

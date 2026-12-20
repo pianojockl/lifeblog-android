@@ -149,6 +149,24 @@ class ContactDetailViewModel(
         }
     }
 
+    fun setNotes(notes: String?) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null, message = null) }
+            try {
+                val settings = container.settings.current()
+                val detail = withContext(Dispatchers.IO) {
+                    container.api(settings).setContactNotes(contactId, notes)
+                }
+                _state.update {
+                    it.copy(detail = detail, busy = false,
+                        message = if (notes == null) "Notizen entfernt" else "Notizen gespeichert")
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = false, message = "Fehler: ${e.message ?: "Speichern fehlgeschlagen"}") }
+            }
+        }
+    }
+
     fun searchMergeContacts(query: String) {
         viewModelScope.launch {
             _state.update { it.copy(mergeLoading = true) }

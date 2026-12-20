@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,15 +17,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,10 +67,12 @@ import org.pianojockl.lifeblog.data.EntryDetail
 import org.pianojockl.lifeblog.data.MissingMedia
 import org.pianojockl.lifeblog.data.shareAttachment
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.CollapsibleSection
 import org.pianojockl.lifeblog.ui.components.FullscreenImageDialog
 import org.pianojockl.lifeblog.ui.components.InlineAudioPlayer
 import org.pianojockl.lifeblog.ui.components.InlineVideoPlayer
 import org.pianojockl.lifeblog.ui.components.RemoteImage
+import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.directionLabel
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.formatSize
@@ -190,6 +198,23 @@ fun EntryDetailScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val quickFeedback = listOf(
+                        "Falscher Kanal", "Falscher Kontakt", "Medium fehlt",
+                        "Text unleserlich", "Datum falsch", "Quelle prüfen",
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 6.dp),
+                    ) {
+                        items(quickFeedback) { label ->
+                            AssistChip(
+                                onClick = {
+                                    text = if (text.isBlank()) label else text.trimEnd() + "\n" + label
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
@@ -279,9 +304,12 @@ private fun EntryDetailContent(
     onOpenImage: (Attachment, String) -> Unit,
 ) {
     val e = detail.summary
+    val listState = rememberLazyListState()
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item {
@@ -482,22 +510,47 @@ private fun EntryDetailContent(
         }
 
         if (detail.participants.isNotEmpty()) {
-            item { DetailSection("Beteiligte") }
             item {
-                Column {
-                    detail.participants.forEach { p ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                            Text(
-                                p.role,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 8.dp),
-                            )
+                CollapsibleSection(
+                    title = "Beteiligte",
+                    badge = "${detail.participants.size}",
+                    initiallyExpanded = false,
+                ) {
+                    Column {
+                        detail.participants.forEach { p ->
                             val label = p.name ?: p.rawIdentifier ?: "unbekannt"
-                            if (p.contactId != null) {
-                                TextButton(onClick = { onOpenContact(p.contactId) }) { Text(label) }
-                            } else {
-                                Text(label, style = MaterialTheme.typography.bodyMedium)
+                            val clickable = p.contactId != null
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .then(
+                                        if (p.contactId != null) Modifier.clickable { onOpenContact(p.contactId) }
+                                        else Modifier
+                                    )
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    roleLabel(p.role),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.width(84.dp),
+                                )
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (clickable) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (clickable) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (clickable) {
+                                    Icon(
+                                        Icons.Default.ChevronRight,
+                                        contentDescription = "Kontakt öffnen",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -529,90 +582,134 @@ private fun EntryDetailContent(
         }
 
         if (detail.locations.isNotEmpty()) {
-            item { DetailSection("Orte") }
-            items(detail.locations.size) { idx ->
-                val loc = detail.locations[idx]
-                Column(Modifier.padding(vertical = 3.dp)) {
-                    val name = listOfNotNull(loc.label, loc.address).joinToString(" · ")
-                    if (name.isNotBlank()) {
-                        Text(name, style = MaterialTheme.typography.bodyMedium)
+            item {
+                CollapsibleSection(
+                    title = "Orte",
+                    badge = "${detail.locations.size}",
+                    initiallyExpanded = false,
+                ) {
+                    Column {
+                        detail.locations.forEach { loc ->
+                            Column(Modifier.padding(vertical = 3.dp)) {
+                                val name = listOfNotNull(loc.label, loc.address).joinToString(" · ")
+                                if (name.isNotBlank()) {
+                                    Text(name, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                val coords = if (loc.latitude != null && loc.longitude != null) {
+                                    String.format(java.util.Locale.GERMAN, "%.5f, %.5f", loc.latitude, loc.longitude)
+                                } else null
+                                val kindText = loc.kind?.let { " (${it})" } ?: ""
+                                Text(
+                                    (listOfNotNull(coords).joinToString(" · ").ifBlank { "Ort" }) + kindText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
-                    val coords = if (loc.latitude != null && loc.longitude != null) {
-                        String.format(java.util.Locale.GERMAN, "%.5f, %.5f", loc.latitude, loc.longitude)
-                    } else null
-                    val kindText = loc.kind?.let { " (${it})" } ?: ""
-                    Text(
-                        (listOfNotNull(coords).joinToString(" · ").ifBlank { "Ort" }) + kindText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
 
         detail.calendar?.let { cal ->
-            item { DetailSection("Kalender") }
             item {
-                Column {
-                    if (!cal.uid.isNullOrBlank()) Text("UID: ${cal.uid}", style = MaterialTheme.typography.labelSmall)
-                    if (!cal.rrule.isNullOrBlank()) Text("Wiederholung: ${cal.rrule}", style = MaterialTheme.typography.bodySmall)
-                    if (cal.allDay) Text("Ganztägig", style = MaterialTheme.typography.bodySmall)
-                    if (!cal.organizer.isNullOrBlank()) Text("Organisator: ${cal.organizer}", style = MaterialTheme.typography.bodySmall)
-                    if (cal.occurrences.isNotEmpty()) {
-                        Text(
-                            "${cal.occurrences.size} Vorkommen" + if (cal.occurrences.size == 1) ": ${formatDateTime(cal.occurrences.first().startUtc)}" else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
+                CollapsibleSection(
+                    title = "Kalender",
+                    badge = if (cal.occurrences.isNotEmpty()) "${cal.occurrences.size} Vorkommen" else null,
+                    initiallyExpanded = false,
+                ) {
+                    Column {
+                        if (!cal.uid.isNullOrBlank()) Text("UID: ${cal.uid}", style = MaterialTheme.typography.labelSmall)
+                        if (!cal.rrule.isNullOrBlank()) Text("Wiederholung: ${cal.rrule}", style = MaterialTheme.typography.bodySmall)
+                        if (cal.allDay) Text("Ganztägig", style = MaterialTheme.typography.bodySmall)
+                        if (!cal.organizer.isNullOrBlank()) Text("Organisator: ${cal.organizer}", style = MaterialTheme.typography.bodySmall)
+                        if (cal.occurrences.isNotEmpty()) {
+                            Text(
+                                "${cal.occurrences.size} Vorkommen" + if (cal.occurrences.size == 1) ": ${formatDateTime(cal.occurrences.first().startUtc)}" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
                     }
                 }
             }
         }
 
         if (detail.keywords.isNotEmpty()) {
-            item { DetailSection("Schlagwörter") }
             item {
-                Text(
-                    detail.keywords.take(30).joinToString(" · ") { it.keyword },
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                CollapsibleSection(
+                    title = "Schlagwörter",
+                    badge = "${detail.keywords.size}",
+                    initiallyExpanded = false,
+                ) {
+                    Text(
+                        detail.keywords.take(40).joinToString(" · ") { it.keyword },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
 
         if (detail.sources.isNotEmpty()) {
-            item { DetailSection("Herkunft / Quellen (${detail.sources.size})") }
-            items(detail.sources.size) { idx ->
-                val s = detail.sources[idx]
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Text(
-                        s.sourceKey ?: s.sourceKind ?: "unbekannte Quelle",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        buildString {
-                            append(s.role ?: "")
-                            if (!s.locator.isNullOrBlank()) append(" · ${s.locator}")
-                            if (!s.matchMethod.isNullOrBlank()) append(" · Match: ${s.matchMethod}")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (!s.originalPath.isNullOrBlank()) {
-                        Text(
-                            "Original: ${s.originalPath}" + (s.archivedPath?.let { " → $it" } ?: ""),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+            item {
+                CollapsibleSection(
+                    title = "Herkunft / Quellen",
+                    badge = "${detail.sources.size}",
+                    initiallyExpanded = false,
+                ) {
+                    Column {
+                        detail.sources.forEach { s ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                Text(
+                                    s.sourceKey ?: s.sourceKind ?: "unbekannte Quelle",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    buildString {
+                                        append(s.role ?: "")
+                                        if (!s.locator.isNullOrBlank()) append(" · ${s.locator}")
+                                        if (!s.matchMethod.isNullOrBlank()) append(" · Match: ${s.matchMethod}")
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (!s.originalPath.isNullOrBlank()) {
+                                    Text(
+                                        "Original: ${s.originalPath}" + (s.archivedPath?.let { " → $it" } ?: ""),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
                     }
-                    HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
                 }
             }
         }
     }
+    VerticalScrollbar(
+        listState = listState,
+        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+    )
+    }
 }
 
+
+private fun roleLabel(role: String?): String = when ((role ?: "").lowercase()) {
+    "author" -> "Autor"
+    "from" -> "Von"
+    "to" -> "An"
+    "recipient" -> "Empfänger"
+    "contact" -> "Kontakt"
+    "attendee" -> "Teilnehmer"
+    "organizer" -> "Organisator"
+    "member" -> "Mitglied"
+    "admin" -> "Admin"
+    else -> role ?: ""
+}
 
 @Composable
 private fun AttachmentRow(

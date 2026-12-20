@@ -206,6 +206,13 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
 
     fun contactDetail(id: Int): ContactDetail = ApiParser.contactDetail(getCached("/api/v1/contacts/$id"))
 
+    fun setContactNotes(id: Int, notes: String?): ContactDetail {
+        val payload = JSONObject()
+        if (notes == null) payload.put("notes", JSONObject.NULL)
+        else payload.put("notes", notes)
+        return ApiParser.contactDetail(sendJson("PATCH", "/api/v1/contacts/$id", payload))
+    }
+
     fun setDisplayNameOverride(id: Int, value: String?): ContactDetail {
         val payload = JSONObject()
         if (value == null) payload.put("display_name_override", JSONObject.NULL)

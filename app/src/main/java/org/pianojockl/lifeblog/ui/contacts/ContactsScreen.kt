@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,6 +43,7 @@ import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
 import org.pianojockl.lifeblog.ui.components.TopTab
+import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.schemeLabel
 
 @Composable
@@ -119,20 +121,26 @@ fun ContactsScreen(
                         enabled = state.hasMore && !state.loading && !state.loadingMore,
                         onLoadMore = onLoadMore,
                     )
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(state.items, key = { it.id }) { contact ->
-                            ContactCard(contact = contact, onClick = { onOpenContact(contact.id) })
+                    Box(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(state.items, key = { it.id }) { contact ->
+                                ContactCard(contact = contact, onClick = { onOpenContact(contact.id) })
+                            }
+                            if (state.hasMore) {
+                                item(key = "loading-more") { LoadingMoreFooter(loading = true) }
+                            } else if (state.items.isNotEmpty()) {
+                                item(key = "end-of-list") { EndOfListFooter("Ende der Personenliste") }
+                            }
                         }
-                        if (state.hasMore) {
-                            item(key = "loading-more") { LoadingMoreFooter(loading = true) }
-                        } else if (state.items.isNotEmpty()) {
-                            item(key = "end-of-list") { EndOfListFooter("Ende der Personenliste") }
-                        }
+                        VerticalScrollbar(
+                            listState = listState,
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                        )
                     }
                 }
             }

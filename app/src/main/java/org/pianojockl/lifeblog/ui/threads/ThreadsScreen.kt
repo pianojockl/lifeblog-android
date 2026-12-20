@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,7 @@ import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
 import org.pianojockl.lifeblog.ui.components.TopTab
+import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.timeline.EntryCard
 
@@ -119,20 +121,26 @@ fun ThreadsScreen(
                         enabled = state.hasMore && !state.loading && !state.loadingMore,
                         onLoadMore = onLoadMore,
                     )
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(state.items, key = { it.id }) { thread ->
-                            ThreadCard(thread = thread, onClick = { onOpenThread(thread.id) })
+                    Box(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(state.items, key = { it.id }) { thread ->
+                                ThreadCard(thread = thread, onClick = { onOpenThread(thread.id) })
+                            }
+                            if (state.hasMore) {
+                                item(key = "loading-more") { LoadingMoreFooter(loading = true) }
+                            } else if (state.items.isNotEmpty()) {
+                                item(key = "end-of-list") { EndOfListFooter("Ende der Chatliste") }
+                            }
                         }
-                        if (state.hasMore) {
-                            item(key = "loading-more") { LoadingMoreFooter(loading = true) }
-                        } else if (state.items.isNotEmpty()) {
-                            item(key = "end-of-list") { EndOfListFooter("Ende der Chatliste") }
-                        }
+                        VerticalScrollbar(
+                            listState = listState,
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                        )
                     }
                 }
             }
@@ -229,29 +237,35 @@ fun ThreadDetailScreen(
                     enabled = state.hasMore && !state.loading && !state.loadingMore,
                     onLoadMore = onLoadMore,
                 )
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    thread?.let { t ->
-                        item(key = "thread-header") {
-                            ThreadHeader(t)
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        thread?.let { t ->
+                            item(key = "thread-header") {
+                                ThreadHeader(t)
+                            }
+                        }
+                        items(state.items, key = { it.id }) { entry ->
+                            EntryCard(
+                                entry = entry,
+                                onClick = { onOpenEntry(entry.id) },
+                                onContactClick = entry.contactId?.let { id -> { onOpenContact(id) } },
+                            )
+                        }
+                        if (state.hasMore) {
+                            item(key = "loading-more") { LoadingMoreFooter(loading = true) }
+                        } else if (state.items.isNotEmpty()) {
+                            item(key = "end-of-list") { EndOfListFooter("Ende des Chats") }
                         }
                     }
-                    items(state.items, key = { it.id }) { entry ->
-                        EntryCard(
-                            entry = entry,
-                            onClick = { onOpenEntry(entry.id) },
-                            onContactClick = entry.contactId?.let { id -> { onOpenContact(id) } },
-                        )
-                    }
-                    if (state.hasMore) {
-                        item(key = "loading-more") { LoadingMoreFooter(loading = true) }
-                    } else if (state.items.isNotEmpty()) {
-                        item(key = "end-of-list") { EndOfListFooter("Ende des Chats") }
-                    }
+                    VerticalScrollbar(
+                        listState = listState,
+                        modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                    )
                 }
             }
         }

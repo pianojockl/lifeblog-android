@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -68,6 +71,7 @@ import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
 import org.pianojockl.lifeblog.ui.components.RemoteImage
 import org.pianojockl.lifeblog.ui.components.TopTab
+import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.directionLabel
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.formatSize
@@ -148,6 +152,11 @@ fun TimelineScreen(
     val selectedSourceTitle: String? = selectedSource?.let { src ->
         src.title?.takeIf { it.isNotBlank() } ?: src.sourceKey
     } ?: state.sourceKey
+    val activeFilterCount = listOf(
+        state.query.isNotBlank(), state.channel != null, state.sourceKey != null,
+        state.years.isNotEmpty(), state.entryType != null, state.direction != null,
+        state.from != null, state.to != null, state.hideUndated,
+    ).count { it }
 
     fun pickDate(initial: String?, onPicked: (String) -> Unit) {
         val zone = ZoneId.systemDefault()
@@ -176,7 +185,13 @@ fun TimelineScreen(
                 },
                 actions = {
                     IconButton(onClick = { filtersOpen = !filtersOpen }) {
-                        Icon(Icons.Default.FilterList, contentDescription = "Filter")
+                        BadgedBox(badge = {
+                            if (activeFilterCount > 0) {
+                                Badge { Text(activeFilterCount.toString()) }
+                            }
+                        }) {
+                            Icon(Icons.Default.FilterList, contentDescription = "Filter")
+                        }
                     }
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
@@ -383,6 +398,18 @@ fun TimelineScreen(
                             )
                         }
                     }
+                    if (activeFilterCount > 0) {
+                        TextButton(onClick = {
+                            onQueryChange("")
+                            onChannelChange(null)
+                            onSourceChange(null)
+                            onYearsChange(emptySet())
+                            onDateRangeChange(null, null)
+                            onEntryTypeChange(null)
+                            onDirectionChange(null)
+                            onHideUndatedChange(false)
+                        }) { Text("Alle Filter zurücksetzen") }
+                    }
                 }
             }
             if (state.error != null) {
@@ -415,25 +442,31 @@ fun TimelineScreen(
                         enabled = state.hasMore && !state.loading && !state.loadingMore,
                         onLoadMore = onLoadMore,
                     )
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(state.items, key = { it.id }) { entry ->
-                            EntryCard(
-                                entry = entry,
-                                onClick = { onOpenEntry(entry.id) },
-                                onContactClick = entry.contactId?.let { id -> { onOpenContact(id) } },
-                                onImageClick = { fullscreenImage = it },
-                            )
+                    Box(Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(state.items, key = { it.id }) { entry ->
+                                EntryCard(
+                                    entry = entry,
+                                    onClick = { onOpenEntry(entry.id) },
+                                    onContactClick = entry.contactId?.let { id -> { onOpenContact(id) } },
+                                    onImageClick = { fullscreenImage = it },
+                                )
+                            }
+                            if (state.hasMore) {
+                                item(key = "loading-more") { LoadingMoreFooter(loading = true) }
+                            } else if (state.items.isNotEmpty()) {
+                                item(key = "end-of-list") { EndOfListFooter("Ende des Verlaufs") }
+                            }
                         }
-                        if (state.hasMore) {
-                            item(key = "loading-more") { LoadingMoreFooter(loading = true) }
-                        } else if (state.items.isNotEmpty()) {
-                            item(key = "end-of-list") { EndOfListFooter("Ende des Verlaufs") }
-                        }
+                        VerticalScrollbar(
+                            listState = listState,
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                        )
                     }
                 }
             }
