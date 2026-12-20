@@ -108,6 +108,14 @@ private fun localDateOf(item: CalendarOccurrenceItem): LocalDate? {
         .getOrElse { runCatching { LocalDate.parse(iso.take(10)) }.getOrNull() }
 }
 
+private fun dateCounts(items: List<CalendarOccurrenceItem>): Map<LocalDate, Int> {
+    val counts = mutableMapOf<LocalDate, Int>()
+    items.forEach { item ->
+        localDateOf(item)?.let { date -> counts[date] = (counts[date] ?: 0) + 1 }
+    }
+    return counts
+}
+
 private fun timeLabel(item: CalendarOccurrenceItem): String {
     if (item.allDay) return "Ganztägig"
     val start = item.startLocalIso ?: item.startUtc
@@ -139,6 +147,7 @@ fun CalendarScreen(
     val byDate = remember(state.items) {
         state.items.groupBy { localDateOf(it) }
     }
+    val counts = remember(state.items) { dateCounts(state.items) }
 
     val periodLabel = when (state.mode) {
         CalendarViewMode.MONTH ->
@@ -244,7 +253,7 @@ fun CalendarScreen(
                                 anchor = state.anchorDate,
                                 selected = state.selectedDate,
                                 today = today,
-                                counts = byDate.mapValues { it.value.size },
+                                counts = counts,
                                 onSelectDate = onSelectDate,
                             )
                         }
@@ -273,7 +282,7 @@ fun CalendarScreen(
                                 weekStart = start,
                                 selected = state.selectedDate,
                                 today = today,
-                                counts = byDate.mapValues { it.value.size },
+                                counts = counts,
                                 onSelectDate = onSelectDate,
                             )
                         }
