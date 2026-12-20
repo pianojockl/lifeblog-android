@@ -71,7 +71,7 @@ fun ContactsScreen(
                 NavigationBarItem(
                     selected = false,
                     onClick = onOpenTimelineTab,
-                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+                    icon = { Icon(Icons.Default.List, contentDescription = null) },
                     label = { Text("Verlauf") },
                 )
                 NavigationBarItem(
