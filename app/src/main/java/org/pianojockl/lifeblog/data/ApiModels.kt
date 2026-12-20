@@ -188,6 +188,24 @@ data class CalendarPage(
     val hasMore: Boolean,
 )
 
+data class SourceInfo(
+    val id: Int,
+    val sourceKey: String,
+    val channel: String,
+    val sourceKind: String?,
+    val title: String?,
+    val status: String?,
+    val recordCount: Int,
+    val originalPath: String?,
+    val archivedPath: String?,
+    val notes: String?,
+)
+
+data class MediaRequest(
+    val url: String,
+    val headers: Map<String, String>,
+)
+
 data class Participant(
     val role: String,
     val rawIdentifier: String?,
@@ -427,6 +445,24 @@ object ApiParser {
             entryCounts = counts,
             lastTimestampUtc = o.str("last_timestamp_utc"),
         )
+    }
+
+    fun sources(json: String): List<SourceInfo> {
+        val o = JSONObject(json)
+        return o.optArray("items").objects().map {
+            SourceInfo(
+                id = it.optInt("id"),
+                sourceKey = it.str("source_key") ?: "",
+                channel = it.str("channel") ?: "",
+                sourceKind = it.str("source_kind"),
+                title = it.str("title"),
+                status = it.str("status"),
+                recordCount = it.optInt("record_count", 0),
+                originalPath = it.str("original_path"),
+                archivedPath = it.str("archived_path"),
+                notes = it.str("notes"),
+            )
+        }
     }
 
     fun calendarPage(json: String): CalendarPage {

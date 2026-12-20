@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import org.pianojockl.lifeblog.AppContainer
 import org.pianojockl.lifeblog.data.EntrySummary
+import org.pianojockl.lifeblog.data.SourceInfo
 
 data class TimelineUiState(
     val items: List<EntrySummary> = emptyList(),
@@ -30,6 +31,10 @@ data class TimelineUiState(
     val entryType: String? = null,
     val direction: String? = null,
     val hideUndated: Boolean = false,
+    val sourceKey: String? = null,
+    val sources: List<SourceInfo> = emptyList(),
+    val sourcesLoading: Boolean = false,
+    val sourcesError: String? = null,
 )
 
 class TimelineViewModel(
@@ -46,9 +51,36 @@ class TimelineViewModel(
 
     init {
         load(reset = true)
+        loadSources()
     }
 
-    fun refresh() = load(reset = true)
+    fun refresh() {
+        load(reset = true)
+        loadSources()
+    }
+
+    fun loadSources() {
+        if (_state.value.sourcesLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(sourcesLoading = true, sourcesError = null) }
+            try {
+                val settings = container.settings.current()
+                val list = withContext(Dispatchers.IO) { container.api(settings).sources() }
+                _state.update { it.copy(sources = list, sourcesLoading = false, sourcesError = null) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(sourcesLoading = false,
+                        sourcesError = e.message ?: "Quellen konnten nicht geladen werden")
+                }
+            }
+        }
+    }
+
+    fun setSource(sourceKey: String?) {
+        if (_state.value.sourceKey == sourceKey) return
+        _state.update { it.copy(sourceKey = sourceKey) }
+        load(reset = true)
+    }
 
     fun onQueryChange(value: String) {
         _state.update { it.copy(query = value) }
@@ -113,6 +145,7 @@ class TimelineViewModel(
                         query = current.query.takeIf { it.isNotBlank() },
                         contactId = fixedContactId,
                         threadId = fixedThreadId,
+                        sourceKey = current.sourceKey,
                         from = current.from,
                         to = current.to,
                         entryType = current.entryType,

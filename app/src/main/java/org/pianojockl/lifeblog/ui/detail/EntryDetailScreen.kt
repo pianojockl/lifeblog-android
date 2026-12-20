@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,7 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,19 +32,33 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.LifeblogApp
+import org.pianojockl.lifeblog.data.Attachment
 import org.pianojockl.lifeblog.data.EntryDetail
+import org.pianojockl.lifeblog.data.shareAttachment
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.InlineAudioPlayer
+import org.pianojockl.lifeblog.ui.components.InlineVideoPlayer
 import org.pianojockl.lifeblog.ui.components.RemoteImage
 import org.pianojockl.lifeblog.ui.directionLabel
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.formatSize
 import org.pianojockl.lifeblog.ui.schemeLabel
 import org.pianojockl.lifeblog.ui.subtypeLabel
+import android.widget.Toast
+import kotlinx.coroutines.launch
 
 @Composable
 fun EntryDetailScreen(
@@ -217,57 +232,13 @@ private fun EntryDetailContent(detail: EntryDetail, modifier: Modifier, onOpenCo
         }
 
         val thumbnails = e.attachments.filter { it.role == "thumbnail" }
-        val contentAtts = e.attachments.filter { it.role == null || it.role == "content" || it.role == "original" || it.role == "vcard_photo" }
+        val contentAtts = e.attachments.filter {
+            it.role == null || it.role == "content" || it.role == "original" || it.role == "vcard_photo"
+        }
         if (contentAtts.isNotEmpty()) {
             item { DetailSection("Anhänge (${contentAtts.size})") }
             items(contentAtts.size) { idx ->
-                val a = contentAtts[idx]
-                val previewUrl = when {
-                    a.kind == "image" -> a.url
-                    else -> thumbnails.getOrNull(idx)?.url ?: thumbnails.firstOrNull()?.url
-                }
-                val isVideo = a.kind == "video"
-                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                    if (previewUrl != null) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth().height(180.dp).padding(bottom = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            RemoteImage(
-                                path = previewUrl,
-                                modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
-                                contentDescription = a.filename,
-                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            )
-                            if (isVideo) {
-                                Icon(
-                                    Icons.Default.PlayArrow,
-                                    contentDescription = "Video",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(42.dp),
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        a.filename ?: "${subtypeLabel(a.kind)} ${a.sha256.take(12)}…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        buildString {
-                            append(subtypeLabel(a.kind))
-                            if (!a.mimeType.isNullOrBlank()) append(" · ${a.mimeType}")
-                            val size = formatSize(a.size)
-                            if (size.isNotBlank()) append(" · $size")
-                            if (a.width != null && a.height != null) append(" · ${a.width}×${a.height}")
-                            if (!a.caption.isNullOrBlank()) append(" · ${a.caption}")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                HorizontalDivider()
+                AttachmentRow(attachment = contentAtts[idx], thumbnails = thumbnails)
             }
         }
 
@@ -354,4 +325,108 @@ private fun EntryDetailContent(detail: EntryDetail, modifier: Modifier, onOpenCo
             }
         }
     }
+}
+
+
+@Composable
+private fun AttachmentRow(attachment: Attachment, thumbnails: List<Attachment>) {
+    val context = LocalContext.current
+    val container = (context.applicationContext as LifeblogApp).container
+    val scope = rememberCoroutineScope()
+    var sharing by remember(attachment.sha256) { mutableStateOf(false) }
+    val a = attachment
+    val url = a.url
+    val mime = a.mimeType?.lowercase().orEmpty()
+    val isImage = a.kind == "image" || mime.startsWith("image/")
+    val isVideo = a.kind == "video" || mime.startsWith("video/")
+    val isAudio = a.kind == "audio" || mime.startsWith("audio/")
+    val thumbUrl = thumbnails.firstOrNull { it.sha256 == a.sha256 }?.url
+        ?: thumbnails.firstOrNull()?.url
+
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        when {
+            isImage && url != null -> {
+                RemoteImage(
+                    path = url,
+                    modifier = Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(12.dp)),
+                    contentDescription = a.filename ?: "Bild",
+                    contentScale = ContentScale.Fit,
+                )
+            }
+            isVideo && url != null -> {
+                InlineVideoPlayer(
+                    path = url,
+                    modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(12.dp)),
+                )
+                Text(
+                    "Tippen zum Abspielen und für die Steuerung",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+            isAudio && url != null -> {
+                InlineAudioPlayer(path = url)
+            }
+            thumbUrl != null -> {
+                RemoteImage(
+                    path = thumbUrl,
+                    modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(12.dp)),
+                    contentDescription = a.filename ?: "Vorschau",
+                    contentScale = ContentScale.Fit,
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    a.filename ?: "${subtypeLabel(a.kind)} ${a.sha256.take(12)}…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    buildString {
+                        append(subtypeLabel(a.kind))
+                        if (!a.mimeType.isNullOrBlank()) append(" · ${a.mimeType}")
+                        val size = formatSize(a.size)
+                        if (size.isNotBlank()) append(" · $size")
+                        if (a.width != null && a.height != null) append(" · ${a.width}×${a.height}")
+                        if (!a.caption.isNullOrBlank()) append(" · ${a.caption}")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (url != null) {
+                IconButton(
+                    onClick = {
+                        if (sharing) return@IconButton
+                        sharing = true
+                        scope.launch {
+                            val ok = shareAttachment(context, container, a)
+                            sharing = false
+                            if (!ok) {
+                                Toast.makeText(
+                                    context,
+                                    "Teilen fehlgeschlagen (Medium nicht verfügbar)",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    },
+                    enabled = !sharing,
+                ) {
+                    if (sharing) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Default.Share, contentDescription = "Teilen")
+                    }
+                }
+            }
+        }
+    }
+    HorizontalDivider()
 }

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -118,6 +119,8 @@ fun TimelineScreen(
     onEntryTypeChange: (String?) -> Unit,
     onDirectionChange: (String?) -> Unit,
     onHideUndatedChange: (Boolean) -> Unit = {},
+    onSourceChange: (String?) -> Unit = {},
+    onReloadSources: () -> Unit = {},
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenEntry: (Int) -> Unit,
@@ -130,7 +133,14 @@ fun TimelineScreen(
 ) {
     val context = LocalContext.current
     var filtersOpen by remember { mutableStateOf(false) }
+    var showSourceDialog by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val selectedSource = remember(state.sources, state.sourceKey) {
+        state.sources.firstOrNull { it.sourceKey == state.sourceKey }
+    }
+    val selectedSourceTitle: String? = selectedSource?.let { src ->
+        src.title?.takeIf { it.isNotBlank() } ?: src.sourceKey
+    } ?: state.sourceKey
 
     fun pickDate(initial: String?, onPicked: (String) -> Unit) {
         val zone = ZoneId.systemDefault()
@@ -196,6 +206,27 @@ fun TimelineScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item(key = "source-filter") {
+                    FilterChip(
+                        selected = state.sourceKey != null,
+                        onClick = { showSourceDialog = true },
+                        label = {
+                            Text(
+                                if (state.sourceKey == null) "Quelle…"
+                                else "Quelle: ${selectedSourceTitle ?: state.sourceKey}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                }
                 item(key = "hide-undated") {
                     FilterChip(
                         selected = state.hideUndated,
@@ -211,11 +242,52 @@ fun TimelineScreen(
                     )
                 }
             }
+            if (state.sourceKey != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Nur Quelle: ${selectedSourceTitle ?: state.sourceKey}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (selectedSourceTitle != state.sourceKey) {
+                            Text(
+                                state.sourceKey,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { onSourceChange(null) },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.Default.Clear, contentDescription = "Quellenfilter entfernen")
+                    }
+                }
+            }
             if (filtersOpen) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    OutlinedButton(onClick = { showSourceDialog = true }) {
+                        Icon(Icons.Default.Folder, contentDescription = null,
+                            modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (state.sourceKey == null) "Quelle wählen…"
+                            else "Quelle ändern…",
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -307,6 +379,21 @@ fun TimelineScreen(
             }
         }
     }
+    if (showSourceDialog) {
+        SourcePickerDialog(
+            sources = state.sources,
+            loading = state.sourcesLoading,
+            error = state.sourcesError,
+            selectedKey = state.sourceKey,
+            onSelect = { key ->
+                onSourceChange(key)
+                showSourceDialog = false
+            },
+            onDismiss = { showSourceDialog = false },
+            onReload = onReloadSources,
+        )
+    }
+
 }
 
 @Composable

@@ -26,6 +26,18 @@ class MediaLoader(
         return bmp.asImageBitmap()
     }
 
+    /** URL and auth headers for streaming/playing media directly. */
+    suspend fun request(path: String): MediaRequest {
+        val settingsNow = settings.current()
+        val headers = if (settingsNow.token.isNotBlank()) {
+            mapOf("Authorization" to "Bearer ${settingsNow.token}")
+        } else emptyMap()
+        return MediaRequest(
+            url = LifeblogApi(settingsNow.serverUrl, settingsNow.token, null).mediaUrl(path),
+            headers = headers,
+        )
+    }
+
     suspend fun fetchBytes(path: String): ByteArray? {
         val key = "media_" + path.hashCode().toString()
         cache.readBytes(key)?.let { return it }
