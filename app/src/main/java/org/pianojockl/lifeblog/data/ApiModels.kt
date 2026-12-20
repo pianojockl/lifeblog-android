@@ -1,0 +1,404 @@
+package org.pianojockl.lifeblog.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal fun JSONObject.str(key: String): String? =
+    if (!has(key) || isNull(key)) null else optString(key, "").takeIf { it.isNotEmpty() }
+
+internal fun JSONObject.longOrNull(key: String): Long? =
+    if (!has(key) || isNull(key)) null else optLong(key)
+
+internal fun JSONObject.doubleOrNull(key: String): Double? =
+    if (!has(key) || isNull(key)) null else optDouble(key)
+
+internal fun JSONObject.optArray(key: String): JSONArray =
+    if (!has(key) || isNull(key)) JSONArray() else optJSONArray(key) ?: JSONArray()
+
+internal fun JSONObject?.idOrNull(): Int? =
+    if (this != null && has("id") && !isNull("id")) optInt("id") else null
+
+internal fun JSONArray.objects(): List<JSONObject> =
+    (0 until length()).mapNotNull { optJSONObject(it) }
+
+data class Attachment(
+    val id: Int,
+    val sha256: String,
+    val kind: String,
+    val mimeType: String?,
+    val size: Long?,
+    val width: Int?,
+    val height: Int?,
+    val durationMs: Long?,
+    val role: String?,
+    val filename: String?,
+    val caption: String?,
+    val url: String?,
+)
+
+data class LocationInfo(
+    val kind: String?,
+    val latitude: Double?,
+    val longitude: Double?,
+    val altitude: Double?,
+    val label: String?,
+    val address: String?,
+    val role: String?,
+)
+
+data class EntrySummary(
+    val id: Int,
+    val channel: String,
+    val entryType: String,
+    val subtype: String?,
+    val timestampUtc: String?,
+    val timestampLocal: String?,
+    val direction: String?,
+    val title: String?,
+    val subject: String?,
+    val body: String?,
+    val contactId: Int?,
+    val contactName: String?,
+    val threadId: Int?,
+    val threadTitle: String?,
+    val attachments: List<Attachment>,
+    val location: LocationInfo?,
+    val snippet: String?,
+    val timestampPrecision: String?,
+    val timestampSource: String?,
+)
+
+data class TimelinePage(
+    val items: List<EntrySummary>,
+    val nextCursor: String?,
+    val hasMore: Boolean,
+)
+
+data class ContactIdentifier(
+    val scheme: String,
+    val value: String,
+    val rawValue: String?,
+    val label: String?,
+    val firstSeenUtc: String?,
+    val lastSeenUtc: String?,
+    val observationCount: Int,
+    val isPrimary: Boolean,
+)
+
+data class ContactName(
+    val name: String,
+    val normalized: String?,
+    val kind: String,
+    val firstSeenUtc: String?,
+    val lastSeenUtc: String?,
+    val observationCount: Int,
+)
+
+data class ContactSummary(
+    val id: Int,
+    val displayName: String?,
+    val storedDisplayName: String?,
+    val displayNameOverride: String?,
+    val notes: String?,
+    val names: List<ContactName>,
+    val aliases: List<ContactName>,
+    val identifiers: List<ContactIdentifier>,
+)
+
+data class NameObservation(
+    val name: String,
+    val kind: String,
+    val observedAtUtc: String?,
+    val sourceKind: String?,
+    val recordId: Int?,
+)
+
+data class IdentifierObservation(
+    val scheme: String,
+    val value: String,
+    val rawValue: String?,
+    val observedAtUtc: String?,
+    val sourceKind: String?,
+    val nameSeen: String?,
+)
+
+data class ContactThreadRef(val id: Int, val channel: String, val title: String?, val kind: String?)
+
+data class ContactDetail(
+    val summary: ContactSummary,
+    val nameObservations: List<NameObservation>,
+    val identifierObservations: List<IdentifierObservation>,
+    val groups: List<String>,
+    val threads: List<ContactThreadRef>,
+    val entryCounts: Map<String, Int>,
+)
+
+data class Participant(
+    val role: String,
+    val rawIdentifier: String?,
+    val contactId: Int?,
+    val name: String?,
+)
+
+data class Keyword(val keyword: String, val type: Int?)
+
+data class CalendarInfo(
+    val uid: String?,
+    val recurrenceId: String?,
+    val rrule: String?,
+    val allDay: Boolean,
+    val startLocal: String?,
+    val endLocal: String?,
+    val location: String?,
+    val status: String?,
+    val organizer: String?,
+    val occurrences: List<CalendarOccurrence>,
+)
+
+data class CalendarOccurrence(
+    val recurrenceId: String?,
+    val startUtc: String?,
+    val endUtc: String?,
+    val startLocal: String?,
+    val endLocal: String?,
+    val allDay: Boolean,
+)
+
+data class ProvenanceSource(
+    val role: String?,
+    val matchMethod: String?,
+    val recordId: Int?,
+    val locator: String?,
+    val recordType: String?,
+    val sourceKey: String?,
+    val sourceKind: String?,
+    val originalPath: String?,
+    val archivedPath: String?,
+)
+
+data class EntryDetail(
+    val summary: EntrySummary,
+    val participants: List<Participant>,
+    val keywords: List<Keyword>,
+    val locations: List<LocationInfo>,
+    val calendar: CalendarInfo?,
+    val sources: List<ProvenanceSource>,
+    val attributesPreview: String?,
+)
+
+object ApiParser {
+    fun attachment(o: JSONObject): Attachment = Attachment(
+        id = o.optInt("id"),
+        sha256 = o.str("sha256") ?: "",
+        kind = o.str("kind") ?: "file",
+        mimeType = o.str("mime_type"),
+        size = o.longOrNull("size"),
+        width = if (o.has("width") && !o.isNull("width")) o.optInt("width") else null,
+        height = if (o.has("height") && !o.isNull("height")) o.optInt("height") else null,
+        durationMs = o.longOrNull("duration_ms"),
+        role = o.str("role"),
+        filename = o.str("filename"),
+        caption = o.str("caption"),
+        url = o.str("url"),
+    )
+
+    fun location(o: JSONObject?): LocationInfo? {
+        if (o == null) return null
+        return LocationInfo(
+            kind = o.str("kind"),
+            latitude = o.doubleOrNull("latitude"),
+            longitude = o.doubleOrNull("longitude"),
+            altitude = o.doubleOrNull("altitude"),
+            label = o.str("label"),
+            address = o.str("address"),
+            role = o.str("role"),
+        )
+    }
+
+    fun entry(o: JSONObject): EntrySummary {
+        val contact = o.optJSONObject("contact")
+        val thread = o.optJSONObject("thread")
+        val attachments = o.optArray("attachments").objects().map { attachment(it) }
+        val locations = o.optArray("locations").objects().mapNotNull { location(it) }
+        return EntrySummary(
+            id = o.getInt("id"),
+            channel = o.str("channel") ?: "",
+            entryType = o.str("entry_type") ?: "",
+            subtype = o.str("subtype"),
+            timestampUtc = o.str("timestamp_utc"),
+            timestampLocal = o.str("timestamp_local"),
+            direction = o.str("direction"),
+            title = o.str("title"),
+            subject = o.str("subject"),
+            body = o.str("body"),
+            contactId = contact.idOrNull(),
+            contactName = contact?.str("name"),
+            threadId = thread.idOrNull(),
+            threadTitle = thread?.str("title"),
+            attachments = attachments,
+            location = location(o.optJSONObject("location")) ?: locations.firstOrNull(),
+            snippet = o.str("snippet"),
+            timestampPrecision = o.str("timestamp_precision"),
+            timestampSource = o.str("timestamp_source"),
+        )
+    }
+
+    fun timelinePage(json: String): TimelinePage {
+        val o = JSONObject(json)
+        return TimelinePage(
+            items = o.optArray("items").objects().map { entry(it) },
+            nextCursor = o.str("next_cursor"),
+            hasMore = o.optBoolean("has_more", false),
+        )
+    }
+
+    fun contactIdentifier(o: JSONObject) = ContactIdentifier(
+        scheme = o.str("scheme") ?: "other",
+        value = o.str("value") ?: "",
+        rawValue = o.str("raw_value"),
+        label = o.str("label"),
+        firstSeenUtc = o.str("first_seen_utc"),
+        lastSeenUtc = o.str("last_seen_utc"),
+        observationCount = o.optInt("observation_count", 0),
+        isPrimary = o.optBoolean("is_primary", false),
+    )
+
+    fun contactName(o: JSONObject) = ContactName(
+        name = o.str("name") ?: "",
+        normalized = o.str("normalized"),
+        kind = o.str("kind") ?: "display",
+        firstSeenUtc = o.str("first_seen_utc"),
+        lastSeenUtc = o.str("last_seen_utc"),
+        observationCount = o.optInt("observation_count", 0),
+    )
+
+    fun contactSummary(o: JSONObject): ContactSummary {
+        val names = o.optArray("names").objects().map { contactName(it) }
+        val aliases = o.optArray("aliases").objects().map { contactName(it) }
+        val identifiers = o.optArray("identifiers").objects().map { contactIdentifier(it) }
+        return ContactSummary(
+            id = o.getInt("id"),
+            displayName = o.str("display_name"),
+            storedDisplayName = o.str("stored_display_name"),
+            displayNameOverride = o.str("display_name_override"),
+            notes = o.str("notes"),
+            names = names,
+            aliases = aliases,
+            identifiers = identifiers,
+        )
+    }
+
+    fun contactDetail(json: String): ContactDetail {
+        val o = JSONObject(json)
+        val summary = contactSummary(o)
+        val nameObs = o.optArray("name_observations").objects().map {
+            NameObservation(
+                name = it.str("name") ?: "",
+                kind = it.str("kind") ?: "display",
+                observedAtUtc = it.str("observed_at_utc"),
+                sourceKind = it.str("source_kind"),
+                recordId = it.longOrNull("record_id")?.toInt(),
+            )
+        }
+        val identObs = o.optArray("identifier_observations").objects().map {
+            IdentifierObservation(
+                scheme = it.str("scheme") ?: "other",
+                value = it.str("value") ?: "",
+                rawValue = it.str("raw_value"),
+                observedAtUtc = it.str("observed_at_utc"),
+                sourceKind = it.str("source_kind"),
+                nameSeen = it.str("name_seen"),
+            )
+        }
+        val groups = o.optArray("groups").objects().mapNotNull { it.str("name") }
+        val threads = o.optArray("threads").objects().map {
+            ContactThreadRef(
+                id = it.optInt("id"),
+                channel = it.str("channel") ?: "",
+                title = it.str("title"),
+                kind = it.str("kind"),
+            )
+        }
+        val counts = mutableMapOf<String, Int>()
+        val countsObj = o.optJSONObject("entry_counts")
+        if (countsObj != null) {
+            for (key in countsObj.keys()) counts[key] = countsObj.optInt(key, 0)
+        }
+        return ContactDetail(
+            summary = summary,
+            nameObservations = nameObs,
+            identifierObservations = identObs,
+            groups = groups,
+            threads = threads,
+            entryCounts = counts,
+        )
+    }
+
+    fun entryDetail(json: String): EntryDetail {
+        val o = JSONObject(json)
+        val summary = entry(o)
+        val participants = o.optArray("participants").objects().map {
+            val contact = it.optJSONObject("contact")
+            Participant(
+                role = it.str("role") ?: "",
+                rawIdentifier = it.str("raw_identifier"),
+                contactId = contact.idOrNull(),
+                name = contact?.str("name"),
+            )
+        }
+        val keywords = o.optArray("keywords").objects().map {
+            Keyword(
+                keyword = it.str("keyword") ?: "",
+                type = if (it.has("type") && !it.isNull("type")) it.optInt("type") else null,
+            )
+        }
+        val locations = o.optArray("locations").objects().mapNotNull { location(it) }
+        val calendarObj = o.optJSONObject("calendar")
+        val calendar = calendarObj?.let { c ->
+            CalendarInfo(
+                uid = c.str("uid"),
+                recurrenceId = c.str("recurrence_id"),
+                rrule = c.str("rrule"),
+                allDay = c.optBoolean("all_day", false),
+                startLocal = c.str("start_local"),
+                endLocal = c.str("end_local"),
+                location = c.str("location"),
+                status = c.str("status"),
+                organizer = c.str("organizer"),
+                occurrences = c.optArray("occurrences").objects().map { occ ->
+                    CalendarOccurrence(
+                        recurrenceId = occ.str("recurrence_id"),
+                        startUtc = occ.str("start_utc"),
+                        endUtc = occ.str("end_utc"),
+                        startLocal = occ.str("start_local"),
+                        endLocal = occ.str("end_local"),
+                        allDay = occ.optBoolean("all_day", false),
+                    )
+                },
+            )
+        }
+        val sources = o.optArray("sources").objects().map {
+            ProvenanceSource(
+                role = it.str("role"),
+                matchMethod = it.str("match_method"),
+                recordId = it.longOrNull("record_id")?.toInt(),
+                locator = it.str("locator"),
+                recordType = it.str("record_type"),
+                sourceKey = it.str("source_key"),
+                sourceKind = it.str("source_kind"),
+                originalPath = it.str("original_path"),
+                archivedPath = it.str("archived_path"),
+            )
+        }
+        val attrs = o.optJSONObject("attributes")
+        return EntryDetail(
+            summary = summary,
+            participants = participants,
+            keywords = keywords,
+            locations = locations,
+            calendar = calendar,
+            sources = sources,
+            attributesPreview = attrs?.toString(),
+        )
+    }
+}

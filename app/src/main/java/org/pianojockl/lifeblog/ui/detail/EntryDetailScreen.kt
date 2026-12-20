@@ -1,0 +1,324 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package org.pianojockl.lifeblog.ui.detail
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.data.EntryDetail
+import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.directionLabel
+import org.pianojockl.lifeblog.ui.formatDateTime
+import org.pianojockl.lifeblog.ui.formatSize
+import org.pianojockl.lifeblog.ui.schemeLabel
+import org.pianojockl.lifeblog.ui.subtypeLabel
+
+@Composable
+fun EntryDetailScreen(
+    state: EntryDetailState,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onOpenContact: (Int) -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Eintrag") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        when {
+            state.loading && state.detail == null -> {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            state.error != null && state.detail == null -> {
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = onRefresh) { Text("Erneut") }
+                    }
+                }
+            }
+            else -> {
+                state.detail?.let { EntryDetailContent(it, Modifier.padding(padding), onOpenContact) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailSection(title: String) {
+    Text(
+        title,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 14.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun EntryDetailContent(detail: EntryDetail, modifier: Modifier, onOpenContact: (Int) -> Unit) {
+    val e = detail.summary
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(
+                        "${channelLabel(e.channel)} · ${subtypeLabel(e.subtype).ifBlank { e.entryType }}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        formatDateTime(e.timestampLocal),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    Text(
+                        "UTC: ${e.timestampUtc ?: "unbekannt"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val dir = directionLabel(e.direction)
+                    if (dir.isNotBlank()) {
+                        Text(dir, style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (e.timestampPrecision != null && e.timestampPrecision != "exact") {
+                        Text(
+                            "Zeitgenauigkeit: ${e.timestampPrecision} (${e.timestampSource ?: ""})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (e.contactName != null || e.threadTitle != null) {
+                        Row(
+                            modifier = Modifier.padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (e.contactId != null && e.contactName != null) {
+                                TextButton(onClick = { onOpenContact(e.contactId) }) {
+                                    Text(e.contactName)
+                                }
+                            } else if (e.contactName != null) {
+                                Text(e.contactName, fontWeight = FontWeight.SemiBold)
+                            }
+                            if (e.threadTitle != null) {
+                                Text(
+                                    " · ${e.threadTitle}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val text = e.body ?: e.title ?: e.subject
+        if (!text.isNullOrBlank()) {
+            item { DetailSection("Inhalt") }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        if (!e.title.isNullOrBlank() && e.title != text) {
+                            Text(e.title, style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold)
+                        }
+                        if (!e.subject.isNullOrBlank() && e.subject != e.title) {
+                            Text("Betreff: ${e.subject}", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(text, style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+        }
+
+        if (detail.participants.isNotEmpty()) {
+            item { DetailSection("Beteiligte") }
+            item {
+                Column {
+                    detail.participants.forEach { p ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            Text(
+                                p.role,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                            val label = p.name ?: p.rawIdentifier ?: "unbekannt"
+                            if (p.contactId != null) {
+                                TextButton(onClick = { onOpenContact(p.contactId) }) { Text(label) }
+                            } else {
+                                Text(label, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val contentAtts = e.attachments.filter { it.role == null || it.role == "content" || it.role == "original" || it.role == "vcard_photo" }
+        if (contentAtts.isNotEmpty()) {
+            item { DetailSection("Anhänge (${contentAtts.size})") }
+            items(contentAtts.size) { idx ->
+                val a = contentAtts[idx]
+                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Text(
+                        a.filename ?: "${subtypeLabel(a.kind)} ${a.sha256.take(12)}…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        buildString {
+                            append(subtypeLabel(a.kind))
+                            if (!a.mimeType.isNullOrBlank()) append(" · ${a.mimeType}")
+                            val size = formatSize(a.size)
+                            if (size.isNotBlank()) append(" · $size")
+                            if (a.width != null && a.height != null) append(" · ${a.width}×${a.height}")
+                            if (!a.caption.isNullOrBlank()) append(" · ${a.caption}")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                HorizontalDivider()
+            }
+        }
+
+        if (detail.locations.isNotEmpty()) {
+            item { DetailSection("Orte") }
+            items(detail.locations.size) { idx ->
+                val loc = detail.locations[idx]
+                Column(Modifier.padding(vertical = 3.dp)) {
+                    val name = listOfNotNull(loc.label, loc.address).joinToString(" · ")
+                    if (name.isNotBlank()) {
+                        Text(name, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    val coords = if (loc.latitude != null && loc.longitude != null) {
+                        String.format(java.util.Locale.GERMAN, "%.5f, %.5f", loc.latitude, loc.longitude)
+                    } else null
+                    val kindText = loc.kind?.let { " (${it})" } ?: ""
+                    Text(
+                        (listOfNotNull(coords).joinToString(" · ").ifBlank { "Ort" }) + kindText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        detail.calendar?.let { cal ->
+            item { DetailSection("Kalender") }
+            item {
+                Column {
+                    if (!cal.uid.isNullOrBlank()) Text("UID: ${cal.uid}", style = MaterialTheme.typography.labelSmall)
+                    if (!cal.rrule.isNullOrBlank()) Text("Wiederholung: ${cal.rrule}", style = MaterialTheme.typography.bodySmall)
+                    if (cal.allDay) Text("Ganztägig", style = MaterialTheme.typography.bodySmall)
+                    if (!cal.organizer.isNullOrBlank()) Text("Organisator: ${cal.organizer}", style = MaterialTheme.typography.bodySmall)
+                    if (cal.occurrences.isNotEmpty()) {
+                        Text(
+                            "${cal.occurrences.size} Vorkommen" + if (cal.occurrences.size == 1) ": ${formatDateTime(cal.occurrences.first().startUtc)}" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (detail.keywords.isNotEmpty()) {
+            item { DetailSection("Schlagwörter") }
+            item {
+                Text(
+                    detail.keywords.take(30).joinToString(" · ") { it.keyword },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+
+        if (detail.sources.isNotEmpty()) {
+            item { DetailSection("Herkunft / Quellen (${detail.sources.size})") }
+            items(detail.sources.size) { idx ->
+                val s = detail.sources[idx]
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Text(
+                        s.sourceKey ?: s.sourceKind ?: "unbekannte Quelle",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        buildString {
+                            append(s.role ?: "")
+                            if (!s.locator.isNullOrBlank()) append(" · ${s.locator}")
+                            if (!s.matchMethod.isNullOrBlank()) append(" · Match: ${s.matchMethod}")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!s.originalPath.isNullOrBlank()) {
+                        Text(
+                            "Original: ${s.originalPath}" + (s.archivedPath?.let { " → $it" } ?: ""),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
+}
