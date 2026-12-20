@@ -1,19 +1,23 @@
 package org.pianojockl.lifeblog.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import org.pianojockl.lifeblog.AppContainer
+import org.pianojockl.lifeblog.ui.calendar.CalendarScreen
+import org.pianojockl.lifeblog.ui.calendar.CalendarViewModel
+import org.pianojockl.lifeblog.ui.components.TopTab
 import org.pianojockl.lifeblog.ui.contacts.ContactDetailScreen
 import org.pianojockl.lifeblog.ui.contacts.ContactDetailViewModel
 import org.pianojockl.lifeblog.ui.contacts.ContactsScreen
@@ -22,12 +26,33 @@ import org.pianojockl.lifeblog.ui.detail.EntryDetailScreen
 import org.pianojockl.lifeblog.ui.detail.EntryDetailViewModel
 import org.pianojockl.lifeblog.ui.settings.SettingsScreen
 import org.pianojockl.lifeblog.ui.settings.SettingsViewModel
+import org.pianojockl.lifeblog.ui.threads.ThreadDetailScreen
+import org.pianojockl.lifeblog.ui.threads.ThreadDetailViewModel
+import org.pianojockl.lifeblog.ui.threads.ThreadsScreen
+import org.pianojockl.lifeblog.ui.threads.ThreadsViewModel
 import org.pianojockl.lifeblog.ui.timeline.TimelineScreen
 import org.pianojockl.lifeblog.ui.timeline.TimelineViewModel
+
+private fun tabRoute(tab: TopTab): String = when (tab) {
+    TopTab.TIMELINE -> "timeline"
+    TopTab.CONTACTS -> "contacts"
+    TopTab.CALENDAR -> "calendar"
+    TopTab.THREADS -> "threads"
+}
+
+private fun NavHostController.navigateTab(tab: TopTab) {
+    val route = tabRoute(tab)
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
 
 @Composable
 fun LifeblogNavHost(container: AppContainer) {
     val nav = rememberNavController()
+    val selectTab: (TopTab) -> Unit = { nav.navigateTab(it) }
 
     NavHost(navController = nav, startDestination = "timeline") {
         composable("timeline") {
@@ -40,18 +65,16 @@ fun LifeblogNavHost(container: AppContainer) {
                 state = state,
                 onQueryChange = vm::onQueryChange,
                 onChannelChange = vm::setChannel,
+                onDateRangeChange = vm::setDateRange,
+                onEntryTypeChange = vm::setEntryType,
+                onDirectionChange = vm::setDirection,
                 onRefresh = vm::refresh,
                 onLoadMore = vm::loadMore,
                 onOpenEntry = { id -> nav.navigate("entry/$id") },
                 onOpenContact = { id -> nav.navigate("contact/$id") },
                 onOpenSettings = { nav.navigate("settings") },
-                onOpenTimelineTab = {},
-                onOpenContactsTab = {
-                    nav.navigate("contacts") {
-                        popUpTo("timeline") { inclusive = false }
-                        launchSingleTop = true
-                    }
-                },
+                onSelectTab = selectTab,
+                selectedTab = TopTab.TIMELINE,
             )
         }
 
@@ -68,13 +91,62 @@ fun LifeblogNavHost(container: AppContainer) {
                 onLoadMore = vm::loadMore,
                 onOpenContact = { id -> nav.navigate("contact/$id") },
                 onOpenSettings = { nav.navigate("settings") },
-                onOpenTimelineTab = {
-                    nav.navigate("timeline") {
-                        popUpTo("contacts") { inclusive = false }
-                        launchSingleTop = true
-                    }
-                },
-                onOpenContactsTab = {},
+                onSelectTab = selectTab,
+            )
+        }
+
+        composable("calendar") {
+            val factory = remember(container) {
+                viewModelFactory { initializer { CalendarViewModel(container) } }
+            }
+            val vm: CalendarViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            CalendarScreen(
+                state = state,
+                onPreviousMonth = vm::previousMonth,
+                onNextMonth = vm::nextMonth,
+                onRefresh = vm::refresh,
+                onLoadMore = vm::loadMore,
+                onOpenEntry = { id -> nav.navigate("entry/$id") },
+                onOpenSettings = { nav.navigate("settings") },
+                onSelectTab = selectTab,
+            )
+        }
+
+        composable("threads") {
+            val factory = remember(container) {
+                viewModelFactory { initializer { ThreadsViewModel(container) } }
+            }
+            val vm: ThreadsViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            ThreadsScreen(
+                state = state,
+                onQueryChange = vm::onQueryChange,
+                onRefresh = vm::refresh,
+                onLoadMore = vm::loadMore,
+                onOpenThread = { id -> nav.navigate("thread/$id") },
+                onOpenSettings = { nav.navigate("settings") },
+                onSelectTab = selectTab,
+            )
+        }
+
+        composable(
+            "thread/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.IntType }),
+        ) { entry ->
+            val id = entry.arguments?.getInt("id") ?: 0
+            val factory = remember(container, id) {
+                viewModelFactory { initializer { ThreadDetailViewModel(container, id) } }
+            }
+            val vm: ThreadDetailViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            ThreadDetailScreen(
+                state = state,
+                onBack = { nav.popBackStack() },
+                onRefresh = { vm.load(reset = true) },
+                onLoadMore = vm::loadMore,
+                onOpenEntry = { eid -> nav.navigate("entry/$eid") },
+                onOpenContact = { cid -> nav.navigate("contact/$cid") },
             )
         }
 
@@ -111,6 +183,12 @@ fun LifeblogNavHost(container: AppContainer) {
                 onBack = { nav.popBackStack() },
                 onRefresh = vm::load,
                 onOpenEntries = { cid -> nav.navigate("contactTimeline/$cid") },
+                onOpenContact = { cid -> nav.navigate("contact/$cid") },
+                onSetOverride = vm::setOverride,
+                onSearchMerge = vm::searchMergeContacts,
+                onMerge = vm::mergeWith,
+                onSplit = vm::split,
+                onClearMessage = vm::clearMessage,
             )
         }
 
@@ -128,6 +206,9 @@ fun LifeblogNavHost(container: AppContainer) {
                 state = state,
                 onQueryChange = vm::onQueryChange,
                 onChannelChange = vm::setChannel,
+                onDateRangeChange = vm::setDateRange,
+                onEntryTypeChange = vm::setEntryType,
+                onDirectionChange = vm::setDirection,
                 onRefresh = vm::refresh,
                 onLoadMore = vm::loadMore,
                 onOpenEntry = { eid -> nav.navigate("entry/$eid") },

@@ -96,6 +96,11 @@ data class ContactDetailState(
     val detail: ContactDetail? = null,
     val loading: Boolean = true,
     val error: String? = null,
+    val busy: Boolean = false,
+    val message: String? = null,
+    val mergeCandidates: List<ContactSummary> = emptyList(),
+    val mergeLoading: Boolean = false,
+    val lastSplitNewId: Int? = null,
 )
 
 class ContactDetailViewModel(
@@ -115,7 +120,9 @@ class ContactDetailViewModel(
                 val detail = withContext(Dispatchers.IO) {
                     container.api(settings).contactDetail(contactId)
                 }
-                _state.value = ContactDetailState(detail = detail, loading = false, error = null)
+                _state.update {
+                    it.copy(detail = detail, loading = false, error = null)
+                }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(loading = false, error = e.message ?: "Verbindung fehlgeschlagen")
@@ -123,4 +130,76 @@ class ContactDetailViewModel(
             }
         }
     }
+
+    fun setOverride(name: String?) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, error = null, message = null) }
+            try {
+                val settings = container.settings.current()
+                val detail = withContext(Dispatchers.IO) {
+                    container.api(settings).setDisplayNameOverride(contactId, name)
+                }
+                _state.update {
+                    it.copy(detail = detail, busy = false,
+                        message = if (name == null) "Override entfernt" else "Anzeigename gespeichert")
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = false, message = "Fehler: ${e.message ?: "Speichern fehlgeschlagen"}") }
+            }
+        }
+    }
+
+    fun searchMergeContacts(query: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(mergeLoading = true) }
+            try {
+                val settings = container.settings.current()
+                val (items, _) = withContext(Dispatchers.IO) {
+                    container.api(settings).contacts(query = query.takeIf { it.isNotBlank() }, limit = 30)
+                }
+                _state.update { it.copy(mergeCandidates = items.filter { c -> c.id != contactId }, mergeLoading = false) }
+            } catch (e: Exception) {
+                _state.update { it.copy(mergeLoading = false, message = "Fehler: ${e.message ?: "Suche fehlgeschlagen"}") }
+            }
+        }
+    }
+
+    fun mergeWith(otherId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, message = null, error = null) }
+            try {
+                val settings = container.settings.current()
+                val detail = withContext(Dispatchers.IO) {
+                    container.api(settings).mergeContacts(contactId, otherId)
+                }
+                _state.update {
+                    it.copy(detail = detail, busy = false, mergeCandidates = emptyList(),
+                        message = "Person zusammengeführt")
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = false, message = "Fehler: ${e.message ?: "Zusammenführen fehlgeschlagen"}") }
+            }
+        }
+    }
+
+    fun split(identifiers: List<Pair<String, String>>, newName: String?) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, message = null, error = null) }
+            try {
+                val settings = container.settings.current()
+                val detail = withContext(Dispatchers.IO) {
+                    container.api(settings).splitContact(contactId, identifiers, newName)
+                }
+                _state.update {
+                    it.copy(detail = detail, busy = false,
+                        lastSplitNewId = detail.newContactId,
+                        message = "Neue Person #${detail.newContactId ?: "?"} angelegt")
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(busy = false, message = "Fehler: ${e.message ?: "Aufteilen fehlgeschlagen"}") }
+            }
+        }
+    }
+
+    fun clearMessage() { _state.update { it.copy(message = null) } }
 }

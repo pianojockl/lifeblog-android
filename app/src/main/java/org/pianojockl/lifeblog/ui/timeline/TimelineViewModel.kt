@@ -24,13 +24,20 @@ data class TimelineUiState(
     val query: String = "",
     val channel: String? = null,
     val contactId: Int? = null,
+    val threadId: Int? = null,
+    val from: String? = null,
+    val to: String? = null,
+    val entryType: String? = null,
+    val direction: String? = null,
 )
 
 class TimelineViewModel(
     private val container: AppContainer,
     private val fixedContactId: Int? = null,
+    private val fixedThreadId: Int? = null,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(TimelineUiState(contactId = fixedContactId))
+    private val _state = MutableStateFlow(
+        TimelineUiState(contactId = fixedContactId, threadId = fixedThreadId))
     val state: StateFlow<TimelineUiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
@@ -54,6 +61,23 @@ class TimelineViewModel(
     fun setChannel(channel: String?) {
         if (_state.value.channel == channel) return
         _state.update { it.copy(channel = channel) }
+        load(reset = true)
+    }
+
+    fun setDateRange(from: String?, to: String?) {
+        _state.update { it.copy(from = from, to = to) }
+        load(reset = true)
+    }
+
+    fun setEntryType(entryType: String?) {
+        if (_state.value.entryType == entryType) return
+        _state.update { it.copy(entryType = entryType) }
+        load(reset = true)
+    }
+
+    fun setDirection(direction: String?) {
+        if (_state.value.direction == direction) return
+        _state.update { it.copy(direction = direction) }
         load(reset = true)
     }
 
@@ -81,6 +105,11 @@ class TimelineViewModel(
                         channel = current.channel,
                         query = current.query.takeIf { it.isNotBlank() },
                         contactId = fixedContactId,
+                        threadId = fixedThreadId,
+                        from = current.from,
+                        to = current.to,
+                        entryType = current.entryType,
+                        direction = current.direction,
                         cursor = if (reset) null else current.nextCursor,
                         limit = 50,
                     )

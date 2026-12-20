@@ -1,6 +1,7 @@
 package org.pianojockl.lifeblog.data
 
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -23,12 +24,53 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
 
     fun mediaUrl(path: String): String = if (path.startsWith("http")) path else base + path
 
-    private fun getCached(path: String, params: Map<String, String?> = emptyMap(), auth: Boolean = true): String {
+    private fun buildUrl(path: String, params: Map<String, String?>): URL {
+        val query = params.entries
+            .filter { it.value != null && it.value!!.isNotBlank() }
+            .joinToString("&") { (k, v) ->
+                URLEncoder.encode(k, "UTF-8") + "=" + URLEncoder.encode(v ?: "", "UTF-8")
+            }
+        return URL(base + path + if (query.isNotEmpty()) "?$query" else "")
+    }
+
+    private fun openConnection(url: URL, method: String, hasBody: Boolean): HttpURLConnection {
+        val conn = url.openConnection() as HttpURLConnection
+        conn.requestMethod = method
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 25_000
+        conn.setRequestProperty("Accept", "application/json")
+        if (hasBody) conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        if (token.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer $token")
+        return conn
+    }
+
+    private fun errorMessage(conn: HttpURLConnection, text: String): String {
+        val code = conn.responseCode
+        return runCatching {
+            JSONObject(text).optJSONObject("error")?.optString("message")
+        }.getOrNull() ?: if (code == 401) "Nicht autorisiert (Token prüfen)" else "HTTP $code"
+    }
+
+    private fun get(path: String, params: Map<String, String?> = emptyMap()): String {
+        val url = buildUrl(path, params)
+        val conn = openConnection(url, "GET", false)
+        try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code !in 200..299) throw ApiException(code, errorMessage(conn, text))
+            return text
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun getCached(path: String, params: Map<String, String?> = emptyMap()): String {
         val key = base.hashCode().toString() + "_" + path + "_" + params.entries
             .filter { it.value != null && it.value!!.isNotBlank() }
             .joinToString("&") { "${it.key}=${it.value}" }
         return try {
-            val text = get(path, params, auth)
+            val text = get(path, params)
             cache?.write(key, text)
             text
         } catch (e: ApiException) {
@@ -39,40 +81,51 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
         }
     }
 
-    private fun get(path: String, params: Map<String, String?> = emptyMap(), auth: Boolean = true): String {
-        val query = params.entries
-            .filter { it.value != null && it.value!!.isNotBlank() }
-            .joinToString("&") { (k, v) ->
-                URLEncoder.encode(k, "UTF-8") + "=" + URLEncoder.encode(v ?: "", "UTF-8")
-            }
-        val url = URL(base + path + if (query.isNotEmpty()) "?$query" else "")
-        val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "GET"
-        conn.connectTimeout = 10_000
-        conn.readTimeout = 25_000
-        conn.setRequestProperty("Accept", "application/json")
-        if (auth && token.isNotBlank()) {
-            conn.setRequestProperty("Authorization", "Bearer $token")
-        }
+    private fun sendJson(method: String, path: String, payload: JSONObject): String {
+        val url = buildUrl(path, emptyMap())
+        val body = payload.toString().toByteArray(Charsets.UTF_8)
+        val conn = openConnection(url, method, true)
         try {
+            conn.doOutput = true
+            conn.setFixedLengthStreamingMode(body.size)
+            conn.outputStream.use { it.write(body) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            if (code !in 200..299) {
-                val message = runCatching {
-                    JSONObject(text).optJSONObject("error")?.optString("message")
-                }.getOrNull() ?: if (code == 401) "Nicht autorisiert (Token prüfen)" else "HTTP $code"
-                throw ApiException(code, message)
-            }
+            if (code !in 200..299) throw ApiException(code, errorMessage(conn, text))
             return text
         } finally {
             conn.disconnect()
         }
     }
 
+    fun fetchMediaBytes(pathOrUrl: String): ByteArray {
+        val url = URL(mediaUrl(pathOrUrl))
+        val conn = openConnection(url, "GET", false)
+        try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            if (code !in 200..299) {
+                val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                throw ApiException(code, errorMessage(conn, text))
+            }
+            val out = ByteArrayOutputStream()
+            stream?.use { input ->
+                val buf = ByteArray(32 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    out.write(buf, 0, n)
+                }
+            }
+            return out.toByteArray()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun testConnection(): ArchiveStats {
-        val json = get("/api/v1/stats")
-        val o = JSONObject(json)
+        val o = JSONObject(get("/api/v1/stats"))
         return ArchiveStats(
             entriesTotal = o.optInt("entries_total"),
             recordsTotal = o.optInt("records_total"),
@@ -87,6 +140,11 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
         channel: String? = null,
         query: String? = null,
         contactId: Int? = null,
+        threadId: Int? = null,
+        from: String? = null,
+        to: String? = null,
+        entryType: String? = null,
+        direction: String? = null,
         cursor: String? = null,
         limit: Int = 50,
     ): TimelinePage {
@@ -98,6 +156,11 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
                 if (!channel.isNullOrBlank()) put("channel", channel)
                 if (!query.isNullOrBlank()) put("q", query)
                 if (contactId != null) put("contact_id", contactId.toString())
+                if (threadId != null) put("thread_id", threadId.toString())
+                if (!from.isNullOrBlank()) put("from", from)
+                if (!to.isNullOrBlank()) put("to", to)
+                if (!entryType.isNullOrBlank()) put("type", entryType)
+                if (!direction.isNullOrBlank()) put("direction", direction)
                 if (!cursor.isNullOrBlank()) put("cursor", cursor)
             },
         )
@@ -122,4 +185,60 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
     }
 
     fun contactDetail(id: Int): ContactDetail = ApiParser.contactDetail(getCached("/api/v1/contacts/$id"))
+
+    fun setDisplayNameOverride(id: Int, value: String?): ContactDetail {
+        val payload = JSONObject()
+        if (value == null) payload.put("display_name_override", JSONObject.NULL)
+        else payload.put("display_name_override", value)
+        return ApiParser.contactDetail(sendJson("PATCH", "/api/v1/contacts/$id", payload))
+    }
+
+    fun mergeContacts(keepId: Int, otherId: Int, reason: String? = null): ContactDetail {
+        val payload = JSONObject().put("other_id", otherId)
+        if (!reason.isNullOrBlank()) payload.put("reason", reason)
+        return ApiParser.contactDetail(sendJson("POST", "/api/v1/contacts/$keepId/merge", payload))
+    }
+
+    fun splitContact(id: Int, identifiers: List<Pair<String, String>>, newName: String?): ContactDetail {
+        val payload = JSONObject()
+        val arr = org.json.JSONArray()
+        identifiers.forEach { (scheme, value) ->
+            arr.put(JSONObject().put("scheme", scheme).put("value", value))
+        }
+        payload.put("identifiers", arr)
+        if (!newName.isNullOrBlank()) payload.put("display_name", newName)
+        return ApiParser.contactDetail(sendJson("POST", "/api/v1/contacts/$id/split", payload))
+    }
+
+    fun threads(channel: String? = null, query: String? = null, cursor: Int? = null,
+                limit: Int = 100): Pair<List<ThreadSummary>, Int?> {
+        val json = getCached(
+            "/api/v1/threads",
+            buildMap {
+                put("limit", limit.toString())
+                if (!channel.isNullOrBlank()) put("channel", channel)
+                if (!query.isNullOrBlank()) put("q", query)
+                if (cursor != null) put("cursor", cursor.toString())
+            },
+        )
+        val o = JSONObject(json)
+        val items = o.optArray("items").objects().map { ApiParser.threadSummary(it) }
+        val next = if (o.optBoolean("has_more", false)) o.optInt("next_cursor").takeIf { o.has("next_cursor") && !o.isNull("next_cursor") } else null
+        return items to next
+    }
+
+    fun threadDetail(id: Int): ThreadDetail = ApiParser.threadDetail(getCached("/api/v1/threads/$id"))
+
+    fun calendar(from: String, to: String, cursor: String? = null, limit: Int = 200): CalendarPage {
+        val json = getCached(
+            "/api/v1/calendar",
+            buildMap {
+                put("from", from)
+                put("to", to)
+                put("limit", limit.toString())
+                if (!cursor.isNullOrBlank()) put("cursor", cursor)
+            },
+        )
+        return ApiParser.calendarPage(json)
+    }
 }

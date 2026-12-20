@@ -2,6 +2,7 @@
 
 package org.pianojockl.lifeblog.ui.contacts
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,29 +19,37 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.pianojockl.lifeblog.data.ContactDetail
 import org.pianojockl.lifeblog.data.ContactIdentifier
 import org.pianojockl.lifeblog.data.ContactName
 import org.pianojockl.lifeblog.ui.channelLabel
-import org.pianojockl.lifeblog.ui.formatDate
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.formatTimeRange
 import org.pianojockl.lifeblog.ui.nameKindLabel
@@ -51,7 +61,17 @@ fun ContactDetailScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onOpenEntries: (Int) -> Unit,
+    onOpenContact: (Int) -> Unit = {},
+    onSetOverride: (String?) -> Unit,
+    onSearchMerge: (String) -> Unit,
+    onMerge: (Int) -> Unit,
+    onSplit: (List<Pair<String, String>>, String?) -> Unit,
+    onClearMessage: () -> Unit = {},
 ) {
+    var showOverrideDialog by remember { mutableStateOf(false) }
+    var showMergeDialog by remember { mutableStateOf(false) }
+    var showSplitDialog by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -86,10 +106,180 @@ fun ContactDetailScreen(
             else -> {
                 val detail = state.detail
                 if (detail != null) {
-                    ContactDetailContent(detail, Modifier.padding(padding), onOpenEntries)
+                    ContactDetailContent(
+                        detail = detail,
+                        state = state,
+                        modifier = Modifier.padding(padding),
+                        onOpenEntries = onOpenEntries,
+                        onEditName = { showOverrideDialog = true },
+                        onMergeClick = { showMergeDialog = true },
+                        onSplitClick = { showSplitDialog = true },
+                    )
                 }
             }
         }
+    }
+
+    val detail = state.detail
+    if (showOverrideDialog && detail != null) {
+        var name by remember { mutableStateOf(detail.summary.displayNameOverride ?: "") }
+        AlertDialog(
+            onDismissRequest = { showOverrideDialog = false },
+            title = { Text("Anzeigename festlegen") },
+            text = {
+                Column {
+                    Text(
+                        "Leer lassen, um wieder den jüngsten beobachteten Namen zu verwenden.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSetOverride(name.trim().ifBlank { null })
+                    showOverrideDialog = false
+                }) { Text("Speichern") }
+            },
+            dismissButton = {
+                Row {
+                    if (detail.summary.displayNameOverride != null) {
+                        TextButton(onClick = {
+                            onSetOverride(null)
+                            showOverrideDialog = false
+                        }) { Text("Override entfernen") }
+                    }
+                    TextButton(onClick = { showOverrideDialog = false }) { Text("Abbrechen") }
+                }
+            },
+        )
+    }
+
+    if (showMergeDialog && detail != null) {
+        var query by remember { mutableStateOf("") }
+        LaunchedEffect(Unit) { onSearchMerge("") }
+        LaunchedEffect(query) {
+            delay(300)
+            onSearchMerge(query)
+        }
+        AlertDialog(
+            onDismissRequest = { showMergeDialog = false },
+            title = { Text("Mit Person zusammenführen") },
+            text = {
+                Column {
+                    Text(
+                        "Alle Namen, Kontaktdaten und Einträge der ausgewählten Person werden in diese Person übernommen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        label = { Text("Person suchen") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    )
+                    if (state.mergeLoading) {
+                        CircularProgressIndicator(Modifier.padding(8.dp))
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                            items(state.mergeCandidates, key = { it.id }) { candidate ->
+                                Column(
+                                    Modifier.fillMaxWidth()
+                                        .clickable {
+                                            onMerge(candidate.id)
+                                            showMergeDialog = false
+                                        }
+                                        .padding(vertical = 8.dp),
+                                ) {
+                                    Text(candidate.displayName ?: "Unbenannt",
+                                        fontWeight = FontWeight.SemiBold)
+                                    val sub = candidate.identifiers.take(2)
+                                        .joinToString(" · ") { it.rawValue ?: it.value }
+                                    if (sub.isNotBlank()) {
+                                        Text(sub, style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showMergeDialog = false }) { Text("Abbrechen") } },
+        )
+    }
+
+    if (showSplitDialog && detail != null) {
+        val selectable = remember(detail) {
+            detail.summary.identifiers.filter { it.scheme != "name" }
+        }
+        var selected by remember { mutableStateOf(setOf<String>()) }
+        var newName by remember { mutableStateOf("") }
+        fun key(i: ContactIdentifier) = i.scheme + "|" + i.value
+        AlertDialog(
+            onDismissRequest = { showSplitDialog = false },
+            title = { Text("Kontaktdaten abtrennen") },
+            text = {
+                Column {
+                    Text(
+                        "Ausgewählte Kontaktdaten und die dazugehörigen Einträge in eine neue Person verschieben.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("Name der neuen Person (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    )
+                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                        items(selectable) { ident ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    val k = key(ident)
+                                    selected = if (selected.contains(k)) selected - k else selected + k
+                                },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = selected.contains(key(ident)), onCheckedChange = {
+                                    val k = key(ident)
+                                    selected = if (selected.contains(k)) selected - k else selected + k
+                                })
+                                Column {
+                                    Text(ident.rawValue ?: ident.value)
+                                    Text(schemeLabel(ident.scheme),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = selected.isNotEmpty() && selected.size < selectable.size,
+                    onClick = {
+                        val pairs = selectable.filter { selected.contains(key(it)) }
+                            .map { it.scheme to it.value }
+                        onSplit(pairs, newName.trim().ifBlank { null })
+                        showSplitDialog = false
+                    },
+                ) { Text("Abtrennen") }
+            },
+            dismissButton = { TextButton(onClick = { showSplitDialog = false }) { Text("Abbrechen") } },
+        )
     }
 }
 
@@ -105,7 +295,15 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun ContactDetailContent(detail: ContactDetail, modifier: Modifier, onOpenEntries: (Int) -> Unit) {
+private fun ContactDetailContent(
+    detail: ContactDetail,
+    state: ContactDetailState,
+    modifier: Modifier,
+    onOpenEntries: (Int) -> Unit,
+    onEditName: () -> Unit,
+    onMergeClick: () -> Unit,
+    onSplitClick: () -> Unit,
+) {
     val s = detail.summary
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -123,6 +321,13 @@ private fun ContactDetailContent(detail: ContactDetail, modifier: Modifier, onOp
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                     )
+                    if (s.displayNameOverride != null) {
+                        Text(
+                            "Manueller Anzeigename (Override)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     if (s.aliases.isNotEmpty()) {
                         Text(
                             "Bekannt als: " + s.aliases.take(5).joinToString(" · ") { it.name },
@@ -134,25 +339,42 @@ private fun ContactDetailContent(detail: ContactDetail, modifier: Modifier, onOp
                     if (!s.notes.isNullOrBlank()) {
                         Text(s.notes, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
                     }
-                    detail.entryCounts.entries.firstOrNull()?.let { entries ->
-                        val total = detail.entryCounts.values.sum()
-                        if (total > 0) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(top = 10.dp),
-                            ) {
-                                detail.entryCounts.forEach { (channel, count) ->
-                                    AssistChip(
-                                        onClick = { onOpenEntries(s.id) },
-                                        label = { Text("${channelLabel(channel)} $count") },
-                                    )
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { onOpenEntries(s.id) },
-                                modifier = Modifier.padding(top = 6.dp),
-                            ) { Text("Alle Einträge anzeigen") }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 10.dp),
+                    ) {
+                        OutlinedButton(onClick = onEditName, enabled = !state.busy) { Text("Name") }
+                        OutlinedButton(onClick = onMergeClick, enabled = !state.busy) { Text("Zusammenführen") }
+                        if (s.identifiers.count { it.scheme != "name" } > 1) {
+                            OutlinedButton(onClick = onSplitClick, enabled = !state.busy) { Text("Aufteilen") }
                         }
+                    }
+                    if (state.message != null) {
+                        Text(
+                            state.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.message.startsWith("Fehler")) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    val total = detail.entryCounts.values.sum()
+                    if (total > 0) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            detail.entryCounts.forEach { (channel, count) ->
+                                AssistChip(
+                                    onClick = { onOpenEntries(s.id) },
+                                    label = { Text("${channelLabel(channel)} $count") },
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { onOpenEntries(s.id) },
+                            modifier = Modifier.padding(top = 6.dp),
+                        ) { Text("Alle Einträge anzeigen") }
                     }
                 }
             }
@@ -169,12 +391,13 @@ private fun ContactDetailContent(detail: ContactDetail, modifier: Modifier, onOp
         }
 
         item { SectionTitle("Kontaktdaten") }
-        if (s.identifiers.isEmpty()) {
+        val selectableIdents = s.identifiers.filter { it.scheme != "name" }
+        if (selectableIdents.isEmpty()) {
             item { Text("Keine Kontaktdaten gespeichert.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
-            val grouped = s.identifiers.groupBy { it.scheme }
+            val grouped = selectableIdents.groupBy { it.scheme }
             val orderedSchemes = listOf("phone", "email", "skype", "jid") + grouped.keys.filter {
-                it !in listOf("phone", "email", "skype", "jid", "name")
+                it !in listOf("phone", "email", "skype", "jid")
             }
             orderedSchemes.filter { grouped.containsKey(it) }.forEach { scheme ->
                 item {

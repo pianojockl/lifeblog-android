@@ -131,6 +131,61 @@ data class ContactDetail(
     val groups: List<String>,
     val threads: List<ContactThreadRef>,
     val entryCounts: Map<String, Int>,
+    val newContactId: Int? = null,
+)
+
+data class ThreadParticipant(
+    val role: String,
+    val rawIdentifier: String?,
+    val contactId: Int?,
+    val name: String?,
+)
+
+data class ThreadSummary(
+    val id: Int,
+    val channel: String,
+    val externalId: String?,
+    val kind: String?,
+    val title: String?,
+    val participants: List<ThreadParticipant>,
+    val entryCount: Int,
+    val lastTimestampUtc: String?,
+)
+
+data class ThreadDetail(
+    val id: Int,
+    val channel: String,
+    val externalId: String?,
+    val kind: String?,
+    val title: String?,
+    val participants: List<ThreadParticipant>,
+    val entryCounts: Map<String, Int>,
+    val lastTimestampUtc: String?,
+)
+
+data class CalendarOccurrenceItem(
+    val occurrenceId: Int,
+    val entryId: Int,
+    val recurrenceId: String?,
+    val startUtc: String?,
+    val endUtc: String?,
+    val startLocalIso: String?,
+    val endLocalIso: String?,
+    val allDay: Boolean,
+    val title: String?,
+    val description: String?,
+    val location: LocationInfo?,
+    val uid: String?,
+    val rrule: String?,
+    val calendarName: String?,
+    val status: String?,
+    val organizer: String?,
+)
+
+data class CalendarPage(
+    val items: List<CalendarOccurrenceItem>,
+    val nextCursor: String?,
+    val hasMore: Boolean,
 )
 
 data class Participant(
@@ -331,6 +386,75 @@ object ApiParser {
             groups = groups,
             threads = threads,
             entryCounts = counts,
+            newContactId = o.longOrNull("new_contact_id")?.toInt(),
+        )
+    }
+
+    fun threadParticipant(o: JSONObject): ThreadParticipant {
+        val contact = o.optJSONObject("contact")
+        return ThreadParticipant(
+            role = o.str("role") ?: "",
+            rawIdentifier = o.str("raw_identifier"),
+            contactId = contact.idOrNull() ?: if (o.has("contact_id") && !o.isNull("contact_id")) o.optInt("contact_id") else null,
+            name = contact?.str("name") ?: o.str("name"),
+        )
+    }
+
+    fun threadSummary(o: JSONObject): ThreadSummary = ThreadSummary(
+        id = o.optInt("id"),
+        channel = o.str("channel") ?: "",
+        externalId = o.str("external_id"),
+        kind = o.str("kind"),
+        title = o.str("title"),
+        participants = o.optArray("participants").objects().map { threadParticipant(it) },
+        entryCount = o.optInt("entry_count", 0),
+        lastTimestampUtc = o.str("last_timestamp_utc"),
+    )
+
+    fun threadDetail(json: String): ThreadDetail {
+        val o = JSONObject(json)
+        val counts = mutableMapOf<String, Int>()
+        o.optJSONObject("entry_counts")?.let { countsObj ->
+            for (key in countsObj.keys()) counts[key] = countsObj.optInt(key, 0)
+        }
+        return ThreadDetail(
+            id = o.optInt("id"),
+            channel = o.str("channel") ?: "",
+            externalId = o.str("external_id"),
+            kind = o.str("kind"),
+            title = o.str("title"),
+            participants = o.optArray("participants").objects().map { threadParticipant(it) },
+            entryCounts = counts,
+            lastTimestampUtc = o.str("last_timestamp_utc"),
+        )
+    }
+
+    fun calendarPage(json: String): CalendarPage {
+        val o = JSONObject(json)
+        val items = o.optArray("items").objects().map { it ->
+            CalendarOccurrenceItem(
+                occurrenceId = it.optInt("occurrence_id"),
+                entryId = it.optInt("entry_id"),
+                recurrenceId = it.str("recurrence_id"),
+                startUtc = it.str("start_utc"),
+                endUtc = it.str("end_utc"),
+                startLocalIso = it.str("start_local_iso"),
+                endLocalIso = it.str("end_local_iso"),
+                allDay = it.optBoolean("all_day", false),
+                title = it.str("title"),
+                description = it.str("description"),
+                location = location(it.optJSONObject("location")),
+                uid = it.str("uid"),
+                rrule = it.str("rrule"),
+                calendarName = it.str("calendar_name"),
+                status = it.str("status"),
+                organizer = it.str("organizer"),
+            )
+        }
+        return CalendarPage(
+            items = items,
+            nextCursor = o.str("next_cursor"),
+            hasMore = o.optBoolean("has_more", false),
         )
     }
 

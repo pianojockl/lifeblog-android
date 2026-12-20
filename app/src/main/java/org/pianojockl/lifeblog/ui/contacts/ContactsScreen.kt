@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -26,8 +24,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -40,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.data.ContactSummary
+import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
+import org.pianojockl.lifeblog.ui.components.TopTab
 import org.pianojockl.lifeblog.ui.schemeLabel
 
 @Composable
@@ -50,8 +48,7 @@ fun ContactsScreen(
     onLoadMore: () -> Unit,
     onOpenContact: (Int) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenTimelineTab: () -> Unit,
-    onOpenContactsTab: () -> Unit,
+    onSelectTab: (TopTab) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -68,20 +65,7 @@ fun ContactsScreen(
             )
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = false,
-                    onClick = onOpenTimelineTab,
-                    icon = { Icon(Icons.Default.List, contentDescription = null) },
-                    label = { Text("Verlauf") },
-                )
-                NavigationBarItem(
-                    selected = true,
-                    onClick = onOpenContactsTab,
-                    icon = { Icon(Icons.Default.Person, contentDescription = null) },
-                    label = { Text("Kontakte") },
-                )
-            }
+            LifeblogBottomBar(selected = TopTab.CONTACTS, onSelect = onSelectTab)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {

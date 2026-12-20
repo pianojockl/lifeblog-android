@@ -6,10 +6,16 @@ import java.util.Locale
 
 private val dateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm", Locale.GERMAN)
 private val dateFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.GERMAN)
+private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.GERMAN)
 
 fun formatDateTime(iso: String?): String {
     if (iso.isNullOrBlank()) return "unbekannt"
     return runCatching { OffsetDateTime.parse(iso).format(dateTimeFormatter) }.getOrDefault(iso)
+}
+
+fun formatTime(iso: String?): String {
+    if (iso.isNullOrBlank()) return "??:??"
+    return runCatching { OffsetDateTime.parse(iso).format(timeFormatter) }.getOrDefault("")
 }
 
 fun formatDate(iso: String?): String {

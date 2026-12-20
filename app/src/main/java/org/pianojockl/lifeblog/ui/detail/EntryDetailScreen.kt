@@ -9,12 +9,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -29,10 +33,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.data.EntryDetail
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.RemoteImage
 import org.pianojockl.lifeblog.ui.directionLabel
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.formatSize
@@ -210,12 +216,39 @@ private fun EntryDetailContent(detail: EntryDetail, modifier: Modifier, onOpenCo
             }
         }
 
+        val thumbnails = e.attachments.filter { it.role == "thumbnail" }
         val contentAtts = e.attachments.filter { it.role == null || it.role == "content" || it.role == "original" || it.role == "vcard_photo" }
         if (contentAtts.isNotEmpty()) {
             item { DetailSection("Anhänge (${contentAtts.size})") }
             items(contentAtts.size) { idx ->
                 val a = contentAtts[idx]
-                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                val previewUrl = when {
+                    a.kind == "image" -> a.url
+                    else -> thumbnails.getOrNull(idx)?.url ?: thumbnails.firstOrNull()?.url
+                }
+                val isVideo = a.kind == "video"
+                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    if (previewUrl != null) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(180.dp).padding(bottom = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RemoteImage(
+                                path = previewUrl,
+                                modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)),
+                                contentDescription = a.filename,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            )
+                            if (isVideo) {
+                                Icon(
+                                    Icons.Default.PlayArrow,
+                                    contentDescription = "Video",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(42.dp),
+                                )
+                            }
+                        }
+                    }
                     Text(
                         a.filename ?: "${subtypeLabel(a.kind)} ${a.sha256.take(12)}…",
                         style = MaterialTheme.typography.bodyMedium,

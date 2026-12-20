@@ -2,6 +2,7 @@
 
 package org.pianojockl.lifeblog.ui.timeline
 
+import android.app.DatePickerDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,17 +13,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -34,25 +36,37 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.data.Attachment
 import org.pianojockl.lifeblog.data.EntrySummary
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
+import org.pianojockl.lifeblog.ui.components.RemoteImage
+import org.pianojockl.lifeblog.ui.components.TopTab
 import org.pianojockl.lifeblog.ui.directionLabel
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.formatSize
 import org.pianojockl.lifeblog.ui.subtypeLabel
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 private val CHANNELS = listOf(
     null to "Alle",
@@ -65,24 +79,66 @@ private val CHANNELS = listOf(
     "pcsuite" to "PC Suite",
 )
 
+private val ENTRY_TYPES = listOf(
+    null to "Alle Typen",
+    "message" to "Nachrichten",
+    "image" to "Bilder",
+    "video" to "Videos",
+    "call" to "Anrufe",
+    "calendar_event" to "Termine",
+    "file" to "Dateien",
+    "note" to "Notizen",
+    "bookmark" to "Lesezeichen",
+)
+
+private val DIRECTIONS = listOf(null to "Alle", "in" to "Eingehend", "out" to "Ausgehend")
+
 private fun cleanPreview(text: String?): String =
     (text ?: "").replace("<mark>", "").replace("</mark>", "").trim()
+
+fun previewAttachment(entry: EntrySummary): Attachment? {
+    val atts = entry.attachments
+    atts.firstOrNull { it.role == "thumbnail" }?.let { return it }
+    atts.firstOrNull { it.kind == "image" && (it.role == "content" || it.role == "vcard_photo") }
+        ?.let { return it }
+    return null
+}
 
 @Composable
 fun TimelineScreen(
     state: TimelineUiState,
     onQueryChange: (String) -> Unit,
     onChannelChange: (String?) -> Unit,
+    onDateRangeChange: (String?, String?) -> Unit,
+    onEntryTypeChange: (String?) -> Unit,
+    onDirectionChange: (String?) -> Unit,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenEntry: (Int) -> Unit,
     onOpenContact: (Int) -> Unit,
     onOpenSettings: () -> Unit,
+    onSelectTab: ((TopTab) -> Unit)? = null,
+    selectedTab: TopTab = TopTab.TIMELINE,
     title: String = "Verlauf",
     onBack: (() -> Unit)? = null,
-    onOpenTimelineTab: (() -> Unit)? = null,
-    onOpenContactsTab: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
+    var filtersOpen by remember { mutableStateOf(false) }
+
+    fun pickDate(initial: String?, onPicked: (String) -> Unit) {
+        val zone = ZoneId.systemDefault()
+        val base = initial?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            ?: LocalDate.now(zone)
+        val dialog = DatePickerDialog(
+            context,
+            { _, year, month, day ->
+                onPicked(LocalDate.of(year, month + 1, day).toString())
+            },
+            base.year, base.monthValue - 1, base.dayOfMonth,
+        )
+        dialog.show()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -95,6 +151,9 @@ fun TimelineScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { filtersOpen = !filtersOpen }) {
+                        Icon(Icons.Default.FilterList, contentDescription = "Filter")
+                    }
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
                     }
@@ -105,21 +164,8 @@ fun TimelineScreen(
             )
         },
         bottomBar = {
-            if (onOpenTimelineTab != null && onOpenContactsTab != null) {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = true,
-                        onClick = onOpenTimelineTab,
-                        icon = { Icon(Icons.Default.List, contentDescription = null) },
-                        label = { Text("Verlauf") },
-                    )
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = onOpenContactsTab,
-                        icon = { Icon(Icons.Default.Person, contentDescription = null) },
-                        label = { Text("Kontakte") },
-                    )
-                }
+            if (onSelectTab != null) {
+                LifeblogBottomBar(selected = selectedTab, onSelect = onSelectTab)
             }
         },
     ) { padding ->
@@ -149,6 +195,49 @@ fun TimelineScreen(
                         onClick = { onChannelChange(value) },
                         label = { Text(label) },
                     )
+                }
+            }
+            if (filtersOpen) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(onClick = {
+                            pickDate(state.from) { d -> onDateRangeChange(d, state.to) }
+                        }) {
+                            Text("Von: ${state.from ?: "…"}")
+                        }
+                        OutlinedButton(onClick = {
+                            pickDate(state.to) { d -> onDateRangeChange(state.from, d) }
+                        }) {
+                            Text("Bis: ${state.to ?: "…"}")
+                        }
+                        if (state.from != null || state.to != null) {
+                            TextButton(onClick = { onDateRangeChange(null, null) }) { Text("Löschen") }
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ENTRY_TYPES) { (value, label) ->
+                            FilterChip(
+                                selected = state.entryType == value,
+                                onClick = { onEntryTypeChange(value) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(DIRECTIONS) { (value, label) ->
+                            FilterChip(
+                                selected = state.direction == value,
+                                onClick = { onDirectionChange(value) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
                 }
             }
             if (state.error != null) {
@@ -182,7 +271,7 @@ fun TimelineScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(state.items, key = { it.id }) { entry ->
-                            TimelineItemCard(
+                            EntryCard(
                                 entry = entry,
                                 onClick = { onOpenEntry(entry.id) },
                                 onContactClick = entry.contactId?.let { id -> { onOpenContact(id) } },
@@ -215,7 +304,7 @@ fun TimelineScreen(
 }
 
 @Composable
-private fun TimelineItemCard(
+fun EntryCard(
     entry: EntrySummary,
     onClick: () -> Unit,
     onContactClick: (() -> Unit)?,
@@ -225,92 +314,116 @@ private fun TimelineItemCard(
             cleanPreview(entry.title).ifEmpty { cleanPreview(entry.subject).ifEmpty { "(kein Text)" } }
         }
     }
+    val thumb = previewAttachment(entry)
+    val hasVideo = entry.attachments.any { it.kind == "video" && (it.role == "content" || it.role == "original") }
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    channelLabel(entry.channel),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                )
-                val st = subtypeLabel(entry.subtype)
-                if (st.isNotEmpty() && st != channelLabel(entry.channel)) {
-                    Text(" · $st", style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    formatDateTime(entry.timestampLocal),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val who = entry.contactName ?: entry.threadTitle
-                if (!who.isNullOrBlank()) {
-                    if (onContactClick != null) {
-                        TextButton(
-                            onClick = onContactClick,
-                            contentPadding = PaddingValues(0.dp),
-                            modifier = Modifier.height(28.dp),
-                        ) {
-                            Text(who, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    } else {
-                        Text(
-                            who,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
+            if (thumb != null) {
+                Box {
+                    RemoteImage(
+                        path = thumb.url,
+                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)),
+                        contentDescription = "Vorschau",
+                    )
+                    if (hasVideo) {
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = "Video",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.align(Alignment.Center),
                         )
                     }
                 }
-                val dir = directionLabel(entry.direction)
-                if (dir.isNotEmpty()) {
-                    Spacer(Modifier.width(6.dp))
-                    Text(dir, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Spacer(Modifier.width(10.dp))
             }
-            Text(
-                preview,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            val meta = buildList {
-                val contentAtts = entry.attachments.filter { it.role == null || it.role == "content" || it.role == "original" || it.role == "vcard_photo" }
-                if (contentAtts.isNotEmpty()) {
-                    val first = contentAtts.first()
-                    add("📎 ${contentAtts.size} · ${subtypeLabel(first.kind)} ${formatSize(first.size)}")
-                }
-                entry.location?.let { loc ->
-                    val label = loc.label ?: loc.address
-                    if (!label.isNullOrBlank()) add("📍 $label")
-                }
-            }
-            if (meta.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.AttachFile, contentDescription = null,
-                        modifier = Modifier.height(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        meta.joinToString("   "),
+                        channelLabel(entry.channel),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    val st = subtypeLabel(entry.subtype)
+                    if (st.isNotEmpty() && st != channelLabel(entry.channel)) {
+                        Text(" · $st", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        formatDateTime(entry.timestampLocal),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val who = entry.contactName ?: entry.threadTitle
+                    if (!who.isNullOrBlank()) {
+                        if (onContactClick != null) {
+                            TextButton(
+                                onClick = onContactClick,
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.height(26.dp),
+                            ) {
+                                Text(who, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else {
+                            Text(
+                                who,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    val dir = directionLabel(entry.direction)
+                    if (dir.isNotEmpty()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(dir, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text(
+                    preview,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+                val meta = buildList {
+                    val contentAtts = entry.attachments.filter {
+                        it.role == null || it.role == "content" || it.role == "original" || it.role == "vcard_photo"
+                    }
+                    if (contentAtts.isNotEmpty()) {
+                        val first = contentAtts.first()
+                        add("📎 ${contentAtts.size} · ${subtypeLabel(first.kind)} ${formatSize(first.size)}")
+                    }
+                    entry.location?.let { loc ->
+                        val label = loc.label ?: loc.address
+                        if (!label.isNullOrBlank()) add("📍 $label")
+                    }
+                }
+                if (meta.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Default.AttachFile, contentDescription = null,
+                            modifier = Modifier.height(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            meta.joinToString("   "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
