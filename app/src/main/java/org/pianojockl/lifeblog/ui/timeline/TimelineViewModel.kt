@@ -51,9 +51,15 @@ class TimelineViewModel(
     private val container: AppContainer,
     private val fixedContactId: Int? = null,
     private val fixedThreadId: Int? = null,
+    initialCollectionSlug: String? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(
-        TimelineUiState(contactId = fixedContactId, threadId = fixedThreadId))
+        TimelineUiState(
+            contactId = fixedContactId,
+            threadId = fixedThreadId,
+            collectionSlug = initialCollectionSlug,
+        )
+    )
     val state: StateFlow<TimelineUiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null

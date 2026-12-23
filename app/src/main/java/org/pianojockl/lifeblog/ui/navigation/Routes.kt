@@ -9,9 +9,13 @@ object Routes {
     const val MORE = "more"
     const val THREADS = "threads"
     const val SETTINGS = "settings"
+    const val COLLECTIONS = "collections"
+    const val REVIEW = "review"
+    const val MEDIA = "media"
 
     fun thread(id: Int) = "thread/$id"
     fun entry(id: Int) = "entry/$id"
     fun contact(id: Int) = "contact/$id"
     fun contactTimeline(id: Int) = "contactTimeline/$id"
+    fun batchArchive(slug: String) = "batchArchive/$slug"
 }

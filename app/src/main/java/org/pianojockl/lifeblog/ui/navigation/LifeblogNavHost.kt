@@ -16,6 +16,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import org.pianojockl.lifeblog.AppContainer
 import org.pianojockl.lifeblog.ui.calendar.CalendarScreen
+import org.pianojockl.lifeblog.ui.collections.CollectionsScreen
+import org.pianojockl.lifeblog.ui.collections.CollectionsViewModel
 import org.pianojockl.lifeblog.ui.calendar.CalendarViewModel
 import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.contacts.ContactDetailScreen
@@ -27,6 +29,8 @@ import org.pianojockl.lifeblog.ui.detail.EntryDetailViewModel
 import org.pianojockl.lifeblog.ui.home.HomeScreen
 import org.pianojockl.lifeblog.ui.home.HomeViewModel
 import org.pianojockl.lifeblog.ui.more.MoreScreen
+import org.pianojockl.lifeblog.ui.review.ReviewScreen
+import org.pianojockl.lifeblog.ui.review.ReviewViewModel
 import org.pianojockl.lifeblog.ui.settings.SettingsScreen
 import org.pianojockl.lifeblog.ui.settings.SettingsViewModel
 import org.pianojockl.lifeblog.ui.threads.ThreadDetailScreen
@@ -152,7 +156,85 @@ fun LifeblogNavHost(container: AppContainer) {
             MoreScreen(
                 onOpenThreads = { nav.navigate(Routes.THREADS) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onOpenCollections = { nav.navigate(Routes.COLLECTIONS) },
+                onOpenReview = { nav.navigate(Routes.REVIEW) },
                 onSelectTab = selectTab,
+            )
+        }
+
+        composable(Routes.COLLECTIONS) {
+            val factory = remember(container) {
+                viewModelFactory { initializer { CollectionsViewModel(container) } }
+            }
+            val vm: CollectionsViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            CollectionsScreen(
+                state = state,
+                onBack = { nav.popBackStack() },
+                onRefresh = vm::load,
+                onOpenBatch = { slug -> nav.navigate(Routes.batchArchive(slug)) },
+            )
+        }
+
+        composable(
+            "batchArchive/{slug}",
+            arguments = listOf(navArgument("slug") { type = NavType.StringType }),
+        ) { entry ->
+            val slug = entry.arguments?.getString("slug") ?: ""
+            val factory = remember(container, slug) {
+                viewModelFactory {
+                    initializer {
+                        TimelineViewModel(container, initialCollectionSlug = slug)
+                    }
+                }
+            }
+            val vm: TimelineViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            val batchName = state.collections.firstOrNull { it.slug == slug }?.displayName ?: slug
+            TimelineScreen(
+                state = state,
+                onQueryChange = vm::onQueryChange,
+                onChannelChange = vm::setChannel,
+                onDateRangeChange = vm::setDateRange,
+                onEntryTypeChange = vm::setEntryType,
+                onDirectionChange = vm::setDirection,
+                onHideUndatedChange = vm::setHideUndated,
+                onSourceChange = vm::setSource,
+                onCollectionChange = vm::setCollection,
+                onReloadSources = vm::loadSources,
+                onReloadCollections = vm::loadCollections,
+                onYearsChange = vm::setYears,
+                onReloadYears = vm::loadYears,
+                onRefresh = vm::refresh,
+                onLoadMore = vm::loadMore,
+                onOpenEntry = { id ->
+                    container.entryPager.setContext(state.items.map { it.id }, id)
+                    nav.navigate(Routes.entry(id))
+                },
+                onOpenContact = { id -> nav.navigate(Routes.contact(id)) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                title = "Batch: $batchName",
+                onBack = { nav.popBackStack() },
+            )
+        }
+
+        composable(Routes.REVIEW) {
+            val factory = remember(container) {
+                viewModelFactory { initializer { ReviewViewModel(container) } }
+            }
+            val vm: ReviewViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            ReviewScreen(
+                state = state,
+                onBack = { nav.popBackStack() },
+                onRefresh = vm::load,
+                onSelectKind = vm::setKind,
+                onSetFeedbackStatus = vm::setFeedbackStatus,
+                onOpenEntry = { id, ids ->
+                    container.entryPager.setContext(ids, id)
+                    nav.navigate(Routes.entry(id))
+                },
+                onOpenContact = { id -> nav.navigate(Routes.contact(id)) },
             )
         }
 

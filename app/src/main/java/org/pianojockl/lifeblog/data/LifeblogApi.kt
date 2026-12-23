@@ -196,9 +196,34 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
 
     fun years(): List<YearInfo> = ApiParser.years(getCached("/api/v1/years"))
 
-    fun saveFeedback(entryId: Int, body: String): EntryFeedback? {
+    fun saveFeedback(
+        entryId: Int,
+        body: String,
+        status: String? = null,
+        category: String? = null,
+    ): EntryFeedback? {
         val payload = JSONObject().put("body", body)
+        if (status != null) payload.put("status", status)
+        if (category != null) payload.put("category", category)
         return ApiParser.feedback(sendJson("PUT", "/api/v1/entries/$entryId/feedback", payload))
+    }
+
+    fun feedbackList(status: String? = null): List<FeedbackItem> {
+        val json = getCached(
+            "/api/v1/feedback",
+            buildMap { if (!status.isNullOrBlank()) put("status", status) },
+        )
+        return ApiParser.feedbackList(json)
+    }
+
+    fun reviewSummary(): ReviewSummary = ApiParser.reviewSummary(getCached("/api/v1/review/summary"))
+
+    fun reviewEntries(kind: String, limit: Int = 100): List<EntrySummary> {
+        val json = getCached(
+            "/api/v1/review",
+            mapOf("kind" to kind, "limit" to limit.toString()),
+        )
+        return ApiParser.reviewEntries(json)
     }
 
     fun deleteFeedback(entryId: Int): Boolean {

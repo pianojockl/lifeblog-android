@@ -285,6 +285,32 @@ data class EntryFeedback(
     val body: String,
     val createdAtUtc: String?,
     val updatedAtUtc: String?,
+    val status: String = "open",
+    val category: String? = null,
+)
+
+data class FeedbackItem(
+    val id: Int,
+    val entryId: Int,
+    val body: String,
+    val status: String,
+    val category: String?,
+    val updatedAtUtc: String?,
+    val channel: String?,
+    val entryBody: String?,
+    val timestampUtc: String?,
+    val contactName: String?,
+    val threadTitle: String?,
+    val sourceLabels: List<String>,
+)
+
+data class ReviewSummary(
+    val feedbackOpen: Int,
+    val feedbackDone: Int,
+    val missingMedia: Int,
+    val undated: Int,
+    val emptyMessages: Int,
+    val contactsNameless: Int,
 )
 
 data class EntryDetail(
@@ -645,6 +671,8 @@ object ApiParser {
                 body = it.str("body") ?: "",
                 createdAtUtc = it.str("created_at_utc"),
                 updatedAtUtc = it.str("updated_at_utc"),
+                status = it.str("status") ?: "open",
+                category = it.str("category"),
             )
         }
         val missing = o.optArray("missing_media").objects().map { missingMedia(it) }
@@ -668,6 +696,49 @@ object ApiParser {
             body = body,
             createdAtUtc = o.str("created_at_utc"),
             updatedAtUtc = o.str("updated_at_utc"),
+            status = o.str("status") ?: "open",
+            category = o.str("category"),
         )
+    }
+
+    fun feedbackList(json: String): List<FeedbackItem> {
+        val o = JSONObject(json)
+        return o.optArray("items").objects().map { item ->
+            val entry = item.optJSONObject("entry")
+            val labels = entry?.optArray("source_labels")?.objects()?.mapNotNull {
+                it.str("display_name") ?: it.str("source_key")
+            } ?: emptyList()
+            FeedbackItem(
+                id = item.optInt("id"),
+                entryId = item.optInt("entry_id"),
+                body = item.str("body") ?: "",
+                status = item.str("status") ?: "open",
+                category = item.str("category"),
+                updatedAtUtc = item.str("updated_at_utc"),
+                channel = entry?.str("channel"),
+                entryBody = entry?.str("body"),
+                timestampUtc = entry?.str("timestamp_utc"),
+                contactName = entry?.optJSONObject("contact")?.str("name"),
+                threadTitle = entry?.optJSONObject("thread")?.str("title"),
+                sourceLabels = labels,
+            )
+        }
+    }
+
+    fun reviewSummary(json: String): ReviewSummary {
+        val o = JSONObject(json)
+        return ReviewSummary(
+            feedbackOpen = o.optInt("feedback_open", 0),
+            feedbackDone = o.optInt("feedback_done", 0),
+            missingMedia = o.optInt("missing_media", 0),
+            undated = o.optInt("undated", 0),
+            emptyMessages = o.optInt("empty_messages", 0),
+            contactsNameless = o.optInt("contacts_nameless", 0),
+        )
+    }
+
+    fun reviewEntries(json: String): List<EntrySummary> {
+        val o = JSONObject(json)
+        return o.optArray("items").objects().map { entry(it) }
     }
 }
