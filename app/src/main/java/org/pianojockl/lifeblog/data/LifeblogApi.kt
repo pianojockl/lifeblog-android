@@ -218,6 +218,26 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
 
     fun reviewSummary(): ReviewSummary = ApiParser.reviewSummary(getCached("/api/v1/review/summary"))
 
+    fun gallery(
+        kind: String? = null,
+        collections: Set<String> = emptySet(),
+        years: Set<Int> = emptySet(),
+        limit: Int = 60,
+        offset: Int = 0,
+    ): GalleryPage {
+        val json = getCached(
+            "/api/v1/gallery",
+            buildMap {
+                if (!kind.isNullOrBlank()) put("kind", kind)
+                if (collections.isNotEmpty()) put("collection", collections.sorted().joinToString(","))
+                if (years.isNotEmpty()) put("year", years.sorted().joinToString(","))
+                put("limit", limit.toString())
+                put("offset", offset.toString())
+            },
+        )
+        return ApiParser.galleryPage(json)
+    }
+
     fun reviewEntries(kind: String, limit: Int = 100): List<EntrySummary> {
         val json = getCached(
             "/api/v1/review",

@@ -28,6 +28,8 @@ import org.pianojockl.lifeblog.ui.detail.EntryDetailScreen
 import org.pianojockl.lifeblog.ui.detail.EntryDetailViewModel
 import org.pianojockl.lifeblog.ui.home.HomeScreen
 import org.pianojockl.lifeblog.ui.home.HomeViewModel
+import org.pianojockl.lifeblog.ui.media.MediaGalleryScreen
+import org.pianojockl.lifeblog.ui.media.MediaGalleryViewModel
 import org.pianojockl.lifeblog.ui.more.MoreScreen
 import org.pianojockl.lifeblog.ui.review.ReviewScreen
 import org.pianojockl.lifeblog.ui.review.ReviewViewModel
@@ -158,7 +160,26 @@ fun LifeblogNavHost(container: AppContainer) {
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onOpenCollections = { nav.navigate(Routes.COLLECTIONS) },
                 onOpenReview = { nav.navigate(Routes.REVIEW) },
+                onOpenMedia = { nav.navigate(Routes.MEDIA) },
                 onSelectTab = selectTab,
+            )
+        }
+
+        composable(Routes.MEDIA) {
+            val factory = remember(container) {
+                viewModelFactory { initializer { MediaGalleryViewModel(container) } }
+            }
+            val vm: MediaGalleryViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            MediaGalleryScreen(
+                state = state,
+                onBack = { nav.popBackStack() },
+                onRefresh = vm::refresh,
+                onKindChange = vm::setKind,
+                onCollectionChange = vm::setCollection,
+                onYearsChange = vm::setYears,
+                onReloadFilters = vm::loadFilters,
+                onLoadMore = vm::loadMore,
             )
         }
 

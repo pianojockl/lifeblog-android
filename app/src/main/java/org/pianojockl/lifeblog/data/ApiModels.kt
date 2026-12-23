@@ -304,6 +304,32 @@ data class FeedbackItem(
     val sourceLabels: List<String>,
 )
 
+data class GalleryItem(
+    val attachmentId: Int,
+    val sha256: String,
+    val kind: String,
+    val mimeType: String?,
+    val size: Long?,
+    val width: Int?,
+    val height: Int?,
+    val durationMs: Long?,
+    val filename: String?,
+    val caption: String?,
+    val url: String,
+    val thumbnailUrl: String?,
+    val entryId: Int,
+    val channel: String?,
+    val timestampUtc: String?,
+    val contactName: String?,
+    val threadTitle: String?,
+)
+
+data class GalleryPage(
+    val items: List<GalleryItem>,
+    val hasMore: Boolean,
+    val nextOffset: Int?,
+)
+
 data class ReviewSummary(
     val feedbackOpen: Int,
     val feedbackDone: Int,
@@ -723,6 +749,37 @@ object ApiParser {
                 sourceLabels = labels,
             )
         }
+    }
+
+    fun galleryPage(json: String): GalleryPage {
+        val o = JSONObject(json)
+        val items = o.optArray("items").objects().map { item ->
+            val entry = item.optJSONObject("entry")
+            GalleryItem(
+                attachmentId = item.optInt("attachment_id"),
+                sha256 = item.str("sha256") ?: "",
+                kind = item.str("kind") ?: "image",
+                mimeType = item.str("mime_type"),
+                size = item.longOrNull("size"),
+                width = if (item.has("width") && !item.isNull("width")) item.optInt("width") else null,
+                height = if (item.has("height") && !item.isNull("height")) item.optInt("height") else null,
+                durationMs = item.longOrNull("duration_ms"),
+                filename = item.str("filename"),
+                caption = item.str("caption"),
+                url = item.str("url") ?: "",
+                thumbnailUrl = item.str("thumbnail_url"),
+                entryId = entry?.optInt("id") ?: 0,
+                channel = entry?.str("channel"),
+                timestampUtc = entry?.str("timestamp_utc"),
+                contactName = entry?.optJSONObject("contact")?.str("name"),
+                threadTitle = entry?.optJSONObject("thread")?.str("title"),
+            )
+        }
+        return GalleryPage(
+            items = items,
+            hasMore = o.optBoolean("has_more", false),
+            nextOffset = if (o.has("next_offset") && !o.isNull("next_offset")) o.optInt("next_offset") else null,
+        )
     }
 
     fun reviewSummary(json: String): ReviewSummary {
