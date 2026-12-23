@@ -11,6 +11,8 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import org.pianojockl.lifeblog.R
 
 enum class AppDestination(val route: String) {
     START("home"),
@@ -27,31 +29,31 @@ fun LifeblogBottomBar(selected: AppDestination, onSelect: (AppDestination) -> Un
             selected = selected == AppDestination.START,
             onClick = { onSelect(AppDestination.START) },
             icon = { Icon(Icons.Default.Home, contentDescription = null) },
-            label = { Text("Start") },
+            label = { Text(stringResource(R.string.nav_start)) },
         )
         NavigationBarItem(
             selected = selected == AppDestination.ARCHIVE,
             onClick = { onSelect(AppDestination.ARCHIVE) },
             icon = { Icon(Icons.Default.List, contentDescription = null) },
-            label = { Text("Archiv") },
+            label = { Text(stringResource(R.string.nav_archive)) },
         )
         NavigationBarItem(
             selected = selected == AppDestination.PEOPLE,
             onClick = { onSelect(AppDestination.PEOPLE) },
             icon = { Icon(Icons.Default.Person, contentDescription = null) },
-            label = { Text("Personen") },
+            label = { Text(stringResource(R.string.nav_people)) },
         )
         NavigationBarItem(
             selected = selected == AppDestination.CALENDAR,
             onClick = { onSelect(AppDestination.CALENDAR) },
             icon = { Icon(Icons.Default.DateRange, contentDescription = null) },
-            label = { Text("Kalender") },
+            label = { Text(stringResource(R.string.nav_calendar)) },
         )
         NavigationBarItem(
             selected = selected == AppDestination.MORE,
             onClick = { onSelect(AppDestination.MORE) },
             icon = { Icon(Icons.Default.MoreHoriz, contentDescription = null) },
-            label = { Text("Mehr") },
+            label = { Text(stringResource(R.string.nav_more)) },
         )
     }
 }

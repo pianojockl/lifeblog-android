@@ -222,6 +222,8 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
         kind: String? = null,
         collections: Set<String> = emptySet(),
         years: Set<Int> = emptySet(),
+        channel: String? = null,
+        contactId: Int? = null,
         limit: Int = 60,
         offset: Int = 0,
     ): GalleryPage {
@@ -231,11 +233,23 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
                 if (!kind.isNullOrBlank()) put("kind", kind)
                 if (collections.isNotEmpty()) put("collection", collections.sorted().joinToString(","))
                 if (years.isNotEmpty()) put("year", years.sorted().joinToString(","))
+                if (!channel.isNullOrBlank()) put("channel", channel)
+                if (contactId != null) put("contact_id", contactId.toString())
                 put("limit", limit.toString())
                 put("offset", offset.toString())
             },
         )
         return ApiParser.galleryPage(json)
+    }
+
+    fun reviewDuplicateGroups(): List<DuplicateGroup> {
+        val json = getCached("/api/v1/review", mapOf("kind" to "fuzzy"))
+        return ApiParser.duplicateGroups(json)
+    }
+
+    fun reviewContacts(): List<ContactSummary> {
+        val json = getCached("/api/v1/review", mapOf("kind" to "contacts", "limit" to "100"))
+        return ApiParser.contactList(json)
     }
 
     fun reviewEntries(kind: String, limit: Int = 100): List<EntrySummary> {

@@ -2,6 +2,7 @@
 
 package org.pianojockl.lifeblog.ui.media
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -35,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,12 +55,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.data.Attachment
 import org.pianojockl.lifeblog.data.CollectionInfo
+import org.pianojockl.lifeblog.data.ContactSummary
 import org.pianojockl.lifeblog.data.GalleryItem
+import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.FullscreenAudioDialog
+import org.pianojockl.lifeblog.ui.components.LifeblogEmptyState
+import org.pianojockl.lifeblog.ui.components.LifeblogErrorState
+import org.pianojockl.lifeblog.ui.components.LifeblogInlineError
+import org.pianojockl.lifeblog.ui.components.LifeblogLoadingState
 import org.pianojockl.lifeblog.ui.components.FullscreenImageDialog
 import org.pianojockl.lifeblog.ui.components.FullscreenVideoDialog
 import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
@@ -71,13 +86,18 @@ fun MediaGalleryScreen(
     onKindChange: (String?) -> Unit,
     onCollectionChange: (String?) -> Unit,
     onYearsChange: (Set<Int>) -> Unit,
+    onChannelChange: (String?) -> Unit = {},
+    onContactChange: (Int?, String?) -> Unit = { _, _ -> },
+    onSearchContacts: (String) -> Unit = {},
     onReloadFilters: () -> Unit,
     onLoadMore: () -> Unit,
 ) {
     val listState = rememberLazyListState()
     var showBatchDialog by remember { mutableStateOf(false) }
     var showYearDialog by remember { mutableStateOf(false) }
-    var fullscreen by remember { mutableStateOf<Pair<Attachment, Boolean>?>(null) }
+    var showChannelDialog by remember { mutableStateOf(false) }
+    var showContactDialog by remember { mutableStateOf(false) }
+    var fullscreen by remember { mutableStateOf<Pair<Attachment, String>?>(null) }
 
     val selectedCollectionName = state.collections.firstOrNull { it.slug == state.collectionSlug }?.displayName
         ?: state.collectionSlug
@@ -85,15 +105,15 @@ fun MediaGalleryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Medien-Galerie") },
+                title = { Text(stringResource(R.string.gallery_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
                     }
                 },
             )
@@ -125,50 +145,71 @@ fun MediaGalleryScreen(
                         label = { Text("Videos") },
                     )
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(onClick = { showBatchDialog = true }) {
-                    Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(
-                        if (selectedCollectionName == null) " Batch…"
-                        else " ${selectedCollectionName.take(22)}",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                item(key = "kind-audio") {
+                    FilterChip(
+                        selected = state.kind == "audio",
+                        onClick = { onKindChange("audio") },
+                        label = { Text("Audio") },
                     )
                 }
-                OutlinedButton(onClick = { showYearDialog = true }) {
-                    Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(
-                        if (state.years.isEmpty()) " Jahre…"
-                        else " ${state.years.sorted().joinToString(", ")}",
-                        maxLines = 1,
-                    )
+            }
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "filter-batch") {
+                    OutlinedButton(onClick = { showBatchDialog = true }) {
+                        Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(
+                            if (selectedCollectionName == null) " Batch…"
+                            else " ${selectedCollectionName.take(20)}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                item(key = "filter-year") {
+                    OutlinedButton(onClick = { showYearDialog = true }) {
+                        Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(
+                            if (state.years.isEmpty()) " Jahre…"
+                            else " ${state.years.sorted().joinToString(", ")}",
+                            maxLines = 1,
+                        )
+                    }
+                }
+                item(key = "filter-channel") {
+                    OutlinedButton(onClick = { showChannelDialog = true }) {
+                        Text(
+                            if (state.channel == null) "Kanal…"
+                            else " ${channelLabel(state.channel)}",
+                        )
+                    }
+                }
+                item(key = "filter-contact") {
+                    OutlinedButton(onClick = {
+                        showContactDialog = true
+                        onSearchContacts("")
+                    }) {
+                        Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(
+                            if (state.contactName == null) " Person…"
+                            else " ${state.contactName.take(18)}",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             if (state.error != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f))
-                    TextButton(onClick = onRefresh) { Text("Erneut") }
-                }
+                LifeblogInlineError(state.error, onRefresh, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             }
             when {
                 state.loading && state.items.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    LifeblogLoadingState()
                 }
                 state.items.isEmpty() && state.error == null -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Keine Medien gefunden.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    LifeblogEmptyState("Keine Medien gefunden.")
                 }
                 else -> {
                     InfiniteScrollHandler(
@@ -191,7 +232,7 @@ fun MediaGalleryScreen(
                                             modifier = Modifier.weight(1f),
                                             onClick = {
                                                 val att = item.toAttachment()
-                                                fullscreen = att to (item.kind == "video")
+                                                fullscreen = att to item.kind
                                             },
                                         )
                                     }
@@ -239,15 +280,46 @@ fun MediaGalleryScreen(
             onReload = onReloadFilters,
         )
     }
-    fullscreen?.let { (att, isVideo) ->
-        if (isVideo) {
-            FullscreenVideoDialog(
+    if (showChannelDialog) {
+        ChannelPickerDialog(
+            selected = state.channel,
+            onSelect = {
+                onChannelChange(it)
+                showChannelDialog = false
+            },
+            onDismiss = { showChannelDialog = false },
+        )
+    }
+    if (showContactDialog) {
+        ContactPickerDialog(
+            candidates = state.contactCandidates,
+            loading = state.contactSearchLoading,
+            selectedId = state.contactId,
+            onSearch = onSearchContacts,
+            onSelect = { contact ->
+                onContactChange(contact.id, contact.displayName ?: contact.id.toString())
+                showContactDialog = false
+            },
+            onClear = {
+                onContactChange(null, null)
+                showContactDialog = false
+            },
+            onDismiss = { showContactDialog = false },
+        )
+    }
+    fullscreen?.let { (att, kind) ->
+        when (kind) {
+            "video" -> FullscreenVideoDialog(
                 attachment = att,
                 path = att.url ?: "",
                 onDismiss = { fullscreen = null },
             )
-        } else {
-            FullscreenImageDialog(
+            "audio" -> FullscreenAudioDialog(
+                attachment = att,
+                path = att.url ?: "",
+                onDismiss = { fullscreen = null },
+            )
+            else -> FullscreenImageDialog(
                 attachment = att,
                 path = att.url ?: "",
                 onDismiss = { fullscreen = null },
@@ -284,12 +356,26 @@ private fun GalleryCell(
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
     ) {
-        RemoteImage(
-            path = item.thumbnailUrl ?: item.url,
-            modifier = Modifier.fillMaxSize(),
-            contentDescription = item.filename ?: item.kind,
-            contentScale = ContentScale.Crop,
-        )
+        if (item.kind == "audio") {
+            Box(
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Default.MusicNote,
+                    contentDescription = "Audio",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+        } else {
+            RemoteImage(
+                path = item.thumbnailUrl ?: item.url,
+                modifier = Modifier.fillMaxSize(),
+                contentDescription = item.filename ?: item.kind,
+                contentScale = ContentScale.Crop,
+            )
+        }
         if (item.kind == "video") {
             Icon(
                 Icons.Default.PlayArrow,
@@ -342,6 +428,119 @@ private fun BatchPickerDialog(
                         )
                     }
                     HorizontalDivider()
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
+    )
+}
+
+
+@Composable
+private fun ChannelPickerDialog(
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val channels = listOf(
+        null to "Alle Kanäle",
+        "whatsapp" to "WhatsApp",
+        "sms" to "SMS",
+        "mms" to "MMS",
+        "email" to "E-Mail",
+        "skype" to "Skype",
+        "media" to "Medien",
+        "pcsuite" to "PC Suite",
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nach Kanal filtern") },
+        text = {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+                items(channels.size, key = { "ch-$it" }) { idx ->
+                    val (value, label) = channels[idx]
+                    Text(
+                        label,
+                        fontWeight = if (selected == value) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selected == value) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable { onSelect(value) }
+                            .padding(vertical = 10.dp),
+                    )
+                    HorizontalDivider()
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Schließen") } },
+    )
+}
+
+@Composable
+private fun ContactPickerDialog(
+    candidates: List<ContactSummary>,
+    loading: Boolean,
+    selectedId: Int?,
+    onSearch: (String) -> Unit,
+    onSelect: (ContactSummary) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nach Person filtern") },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        onSearch(it)
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    singleLine = true,
+                    placeholder = { Text("Name, Nummer oder E-Mail…") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = ""; onSearch("") }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Leeren")
+                            }
+                        }
+                    },
+                )
+                if (selectedId != null) {
+                    TextButton(onClick = onClear) { Text("Personenfilter entfernen") }
+                }
+                if (loading && candidates.isEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                    ) { CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp) }
+                }
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
+                    items(candidates, key = { it.id }) { contact ->
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clickable { onSelect(contact) }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text(
+                                contact.displayName ?: "Unbenannt",
+                                fontWeight = if (selectedId == contact.id) FontWeight.Bold else FontWeight.SemiBold,
+                            )
+                            val sub = contact.identifiers.filter { it.scheme != "name" }.take(2)
+                                .joinToString(" · ") { it.rawValue ?: it.value }
+                            if (sub.isNotBlank()) {
+                                Text(sub, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
                 }
             }
         },

@@ -32,11 +32,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
+import org.pianojockl.lifeblog.ui.components.LifeblogSectionHeader
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
+
+private data class MoreEntry(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val onClick: () -> Unit,
+)
 
 @Composable
 fun MoreScreen(
@@ -48,21 +58,50 @@ fun MoreScreen(
     onSelectTab: (AppDestination) -> Unit,
 ) {
     val listState = rememberLazyListState()
-    val entries = buildList {
+    val curate = buildList {
         if (onOpenReview != null) add(
-            MoreEntry("Prüfmodus & Feedback", "Fehlende Medien, Einträge ohne Datum, Feedback bearbeiten", Icons.Default.RateReview, onOpenReview)
+            MoreEntry(
+                stringResource(R.string.more_review_title),
+                stringResource(R.string.more_review_subtitle),
+                Icons.Default.RateReview,
+                onOpenReview,
+            )
         )
         if (onOpenCollections != null) add(
-            MoreEntry("Sammlungen & Quellen", "Import-Batches und ihre einzelnen Quellen durchsuchen", Icons.Default.Folder, onOpenCollections)
+            MoreEntry(
+                stringResource(R.string.more_collections_title),
+                stringResource(R.string.more_collections_subtitle),
+                Icons.Default.Folder,
+                onOpenCollections,
+            )
         )
         if (onOpenMedia != null) add(
-            MoreEntry("Medien-Galerie", "Bilder und Videos nach Batch, Jahr und Person browsen", Icons.Default.Image, onOpenMedia)
+            MoreEntry(
+                stringResource(R.string.more_media_title),
+                stringResource(R.string.more_media_subtitle),
+                Icons.Default.Image,
+                onOpenMedia,
+            )
         )
-        add(MoreEntry("Chats & Gruppen", "WhatsApp- und Skype-Chats durchsuchen", Icons.Default.Chat, onOpenThreads))
-        add(MoreEntry("Einstellungen", "Server-URL, Token und Theme", Icons.Default.Settings, onOpenSettings))
     }
+    val communicate = listOf(
+        MoreEntry(
+            stringResource(R.string.more_threads_title),
+            stringResource(R.string.more_threads_subtitle),
+            Icons.Default.Chat,
+            onOpenThreads,
+        )
+    )
+    val app = listOf(
+        MoreEntry(
+            stringResource(R.string.more_settings_title),
+            stringResource(R.string.more_settings_subtitle),
+            Icons.Default.Settings,
+            onOpenSettings,
+        )
+    )
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Mehr") }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.more_title)) }) },
         bottomBar = { LifeblogBottomBar(selected = AppDestination.MORE, onSelect = onSelectTab) },
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
@@ -72,18 +111,27 @@ fun MoreScreen(
                 contentPadding = PaddingValues(start = 12.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(entries.size) { idx ->
-                    val e = entries[idx]
-                    MoreRow(e)
+                if (curate.isNotEmpty()) {
+                    item(key = "header-curate") {
+                        LifeblogSectionHeader(stringResource(R.string.more_section_curate))
+                    }
+                    items(curate.size, key = { "curate-$it" }) { idx -> MoreRow(curate[idx]) }
                 }
-                item {
+                item(key = "header-communicate") {
+                    LifeblogSectionHeader(stringResource(R.string.more_section_communicate))
+                }
+                items(communicate.size, key = { "comm-$it" }) { idx -> MoreRow(communicate[idx]) }
+                item(key = "header-app") {
+                    LifeblogSectionHeader(stringResource(R.string.more_section_app))
+                }
+                items(app.size, key = { "app-$it" }) { idx -> MoreRow(app[idx]) }
+                item(key = "footer") {
                     Card(
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     ) {
                         Text(
-                            "Lifeblog ist dein persönliches Archiv. Alle Daten liegen auf dem eigenen Server " +
-                                "und sind nur im LAN/VPN erreichbar.",
+                            stringResource(R.string.more_footer),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(12.dp),
@@ -99,13 +147,6 @@ fun MoreScreen(
     }
 }
 
-private data class MoreEntry(
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val onClick: () -> Unit,
-)
-
 @Composable
 private fun MoreRow(entry: MoreEntry) {
     Card(
@@ -120,15 +161,21 @@ private fun MoreRow(entry: MoreEntry) {
                 entry.icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(26.dp).padding(end = 4.dp),
+                modifier = Modifier.size(26.dp),
             )
-            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(entry.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                Text(entry.subtitle, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    entry.subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(
+                Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

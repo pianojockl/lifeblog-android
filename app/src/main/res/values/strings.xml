@@ -1,4 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Lifeblog</string>
+
+    <string name="nav_start">Start</string>
+    <string name="nav_archive">Archiv</string>
+    <string name="nav_people">Personen</string>
+    <string name="nav_calendar">Kalender</string>
+    <string name="nav_more">Mehr</string>
+
+    <string name="action_back">Zurück</string>
+    <string name="action_refresh">Aktualisieren</string>
+    <string name="action_retry">Erneut</string>
+    <string name="action_close">Schließen</string>
+    <string name="action_settings">Einstellungen</string>
+
+    <string name="home_title">Lifeblog</string>
+    <string name="home_overview">Dein Archiv auf einen Blick</string>
+    <string name="home_quick_access">Schnellzugriff</string>
+    <string name="home_recent">Letzte Einträge</string>
+    <string name="home_archive_button">Archiv durchsuchen</string>
+    <string name="home_people_button">Personen</string>
+    <string name="home_calendar_button">Kalender</string>
+    <string name="home_threads_button">Chats &amp; Gruppen</string>
+    <string name="home_review_button">Prüfmodus</string>
+    <string name="home_collections_button">Sammlungen</string>
+
+    <string name="more_title">Mehr</string>
+    <string name="more_section_curate">Kuratieren &amp; prüfen</string>
+    <string name="more_section_communicate">Kommunikation</string>
+    <string name="more_section_app">App</string>
+    <string name="more_review_title">Prüfmodus &amp; Feedback</string>
+    <string name="more_review_subtitle">Feedback, fehlende Medien, Dubletten und verdächtige Kontakte</string>
+    <string name="more_collections_title">Sammlungen &amp; Quellen</string>
+    <string name="more_collections_subtitle">Import-Batches und ihre einzelnen Quellen durchsuchen</string>
+    <string name="more_media_title">Medien-Galerie</string>
+    <string name="more_media_subtitle">Bilder, Videos und Audio nach Batch, Jahr, Kanal und Person</string>
+    <string name="more_threads_title">Chats &amp; Gruppen</string>
+    <string name="more_threads_subtitle">WhatsApp- und Skype-Chats durchsuchen</string>
+    <string name="more_settings_title">Einstellungen</string>
+    <string name="more_settings_subtitle">Server-URL, Token und Theme</string>
+    <string name="more_footer">Lifeblog ist dein persönliches Archiv. Alle Daten liegen auf dem eigenen Server und sind nur im LAN/VPN erreichbar.</string>
+
+    <string name="collections_title">Sammlungen &amp; Quellen</string>
+    <string name="review_title">Prüfmodus &amp; Feedback</string>
+    <string name="gallery_title">Medien-Galerie</string>
 </resources>

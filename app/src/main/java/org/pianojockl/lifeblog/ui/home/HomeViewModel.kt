@@ -12,9 +12,11 @@ import kotlinx.coroutines.withContext
 import org.pianojockl.lifeblog.AppContainer
 import org.pianojockl.lifeblog.data.ArchiveStats
 import org.pianojockl.lifeblog.data.EntrySummary
+import org.pianojockl.lifeblog.data.ReviewSummary
 
 data class HomeUiState(
     val stats: ArchiveStats? = null,
+    val review: ReviewSummary? = null,
     val recent: List<EntrySummary> = emptyList(),
     val loading: Boolean = true,
     val error: String? = null,
@@ -31,12 +33,13 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
             _state.update { it.copy(loading = true, error = null) }
             try {
                 val settings = container.settings.current()
-                val (stats, recent) = withContext(Dispatchers.IO) {
+                val (stats, recent, review) = withContext(Dispatchers.IO) {
                     val api = container.api(settings)
-                    api.stats() to api.timeline(limit = 8).items
+                    Triple(api.stats(), api.timeline(limit = 8).items, api.reviewSummary())
                 }
                 _state.update {
-                    it.copy(stats = stats, recent = recent, loading = false, error = null)
+                    it.copy(stats = stats, recent = recent, review = review,
+                        loading = false, error = null)
                 }
             } catch (e: Exception) {
                 _state.update {

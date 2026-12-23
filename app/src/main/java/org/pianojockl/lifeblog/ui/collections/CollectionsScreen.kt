@@ -40,12 +40,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.data.CollectionInfo
 import org.pianojockl.lifeblog.data.SourceInfo
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.LifeblogErrorState
+import org.pianojockl.lifeblog.ui.components.LifeblogLoadingState
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.formatDate
 
@@ -61,15 +65,15 @@ fun CollectionsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Sammlungen & Quellen") },
+                title = { Text(stringResource(R.string.collections_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
                     }
                 },
             )
@@ -78,17 +82,10 @@ fun CollectionsScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading && state.collections.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    LifeblogLoadingState()
                 }
                 state.error != null && state.collections.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
-                            TextButton(onClick = onRefresh) { Text("Erneut") }
-                        }
-                    }
+                    LifeblogErrorState(state.error, onRefresh)
                 }
                 else -> {
                     LazyColumn(

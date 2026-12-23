@@ -2,6 +2,7 @@
 
 package org.pianojockl.lifeblog.ui.review
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,13 +35,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
+import org.pianojockl.lifeblog.data.ContactSummary
+import org.pianojockl.lifeblog.data.DuplicateGroup
 import org.pianojockl.lifeblog.data.FeedbackItem
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.components.LifeblogInlineError
+import org.pianojockl.lifeblog.ui.components.LifeblogLoadingState
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.formatDateTime
+import org.pianojockl.lifeblog.ui.schemeLabel
 import org.pianojockl.lifeblog.ui.timeline.EntryCard
 
 @Composable
@@ -58,15 +66,15 @@ fun ReviewScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Prüfmodus & Feedback") },
+                title = { Text(stringResource(R.string.review_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
                     }
                 },
             )
@@ -83,6 +91,8 @@ fun ReviewScreen(
                         "missing_media" -> summary?.missingMedia ?: 0
                         "undated" -> summary?.undated ?: 0
                         "empty" -> summary?.emptyMessages ?: 0
+                        "fuzzy" -> summary?.fuzzyGroups ?: 0
+                        "contacts" -> summary?.contactsNameless ?: 0
                         else -> 0
                     }
                     FilterChip(
@@ -102,20 +112,12 @@ fun ReviewScreen(
                 )
             }
             if (state.error != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f))
-                    TextButton(onClick = onRefresh) { Text("Erneut") }
-                }
+                LifeblogInlineError(state.error, onRefresh, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
             }
             when {
-                state.loading && state.feedbackItems.isEmpty() && state.entries.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                state.loading && state.feedbackItems.isEmpty() && state.entries.isEmpty() &&
+                    state.duplicateGroups.isEmpty() && state.contacts.isEmpty() -> {
+                    LifeblogLoadingState()
                 }
                 else -> {
                     Box(Modifier.fillMaxSize()) {
@@ -125,41 +127,77 @@ fun ReviewScreen(
                             contentPadding = PaddingValues(start = 12.dp, end = 24.dp, top = 6.dp, bottom = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (state.kind == "feedback") {
-                                if (state.feedbackItems.isEmpty() && !state.loading) {
-                                    item(key = "empty") {
-                                        Text("Kein Feedback vorhanden – sehr gut!",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(12.dp))
+                            when (state.kind) {
+                                "feedback" -> {
+                                    if (state.feedbackItems.isEmpty() && !state.loading) {
+                                        item(key = "empty") {
+                                            Text("Kein Feedback vorhanden – sehr gut!",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(12.dp))
+                                        }
+                                    }
+                                    items(state.feedbackItems, key = { "fb-${it.id}" }) { item ->
+                                        FeedbackCard(
+                                            item = item,
+                                            busy = state.busyEntryId == item.entryId,
+                                            onStatus = { status -> onSetFeedbackStatus(item, status) },
+                                            onOpen = {
+                                                onOpenEntry(item.entryId,
+                                                    state.feedbackItems.map { it.entryId }.distinct())
+                                            },
+                                        )
                                     }
                                 }
-                                items(state.feedbackItems, key = { "fb-${it.id}" }) { item ->
-                                    FeedbackCard(
-                                        item = item,
-                                        busy = state.busyEntryId == item.entryId,
-                                        onStatus = { status -> onSetFeedbackStatus(item, status) },
-                                        onOpen = {
-                                            onOpenEntry(item.entryId,
-                                                state.feedbackItems.map { it.entryId }.distinct())
-                                        },
-                                    )
-                                }
-                            } else {
-                                if (state.entries.isEmpty() && !state.loading) {
-                                    item(key = "empty") {
-                                        Text("Keine Einträge in dieser Kategorie.",
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(12.dp))
+                                "fuzzy" -> {
+                                    if (state.duplicateGroups.isEmpty() && !state.loading) {
+                                        item(key = "empty") {
+                                            Text("Keine Fuzzy-Dubletten gefunden.",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(12.dp))
+                                        }
+                                    }
+                                    items(state.duplicateGroups.size, key = { "dup-$it" }) { idx ->
+                                        val group = state.duplicateGroups[idx]
+                                        DuplicateGroupCard(
+                                            group = group,
+                                            onOpenEntry = { id ->
+                                                onOpenEntry(id, group.members.map { it.id })
+                                            },
+                                        )
                                     }
                                 }
-                                items(state.entries, key = { "rev-${it.id}" }) { entry ->
-                                    EntryCard(
-                                        entry = entry,
-                                        onClick = {
-                                            onOpenEntry(entry.id, state.entries.map { it.id })
-                                        },
-                                        onContactClick = entry.contactId?.let { id -> { onOpenContact(id) } },
-                                    )
+                                "contacts" -> {
+                                    if (state.contacts.isEmpty() && !state.loading) {
+                                        item(key = "empty") {
+                                            Text("Keine verdächtigen Kontakte gefunden.",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(12.dp))
+                                        }
+                                    }
+                                    items(state.contacts, key = { "revc-${it.id}" }) { contact ->
+                                        ContactSuspectCard(
+                                            contact = contact,
+                                            onClick = { onOpenContact(contact.id) },
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    if (state.entries.isEmpty() && !state.loading) {
+                                        item(key = "empty") {
+                                            Text("Keine Einträge in dieser Kategorie.",
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(12.dp))
+                                        }
+                                    }
+                                    items(state.entries, key = { "rev-${it.id}" }) { entry ->
+                                        EntryCard(
+                                            entry = entry,
+                                            onClick = {
+                                                onOpenEntry(entry.id, state.entries.map { it.id })
+                                            },
+                                            onContactClick = entry.contactId?.let { id -> { onOpenContact(id) } },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -266,6 +304,122 @@ private fun FeedbackCard(
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun DuplicateGroupCard(
+    group: DuplicateGroup,
+    onOpenEntry: (Int) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                "Mögliche Dublette · ${group.members.size} Einträge",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                group.bodyNorm?.take(160) ?: "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            group.members.forEach { m ->
+                Column(
+                    Modifier.fillMaxWidth().clickable { onOpenEntry(m.id) }.padding(vertical = 4.dp),
+                ) {
+                    Text(
+                        "${channelLabel(m.channel ?: "")} · ${m.subtype ?: ""} · ${formatDateTime(m.timestampUtc)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (!m.body.isNullOrBlank()) {
+                        Text(
+                            m.body.replace('\n', ' ').take(180),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    val src = listOfNotNull(m.collectionName, m.sourceDisplayName, m.sourceKey)
+                        .distinct().joinToString(" · ")
+                    if (src.isNotBlank()) {
+                        Text(
+                            src,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContactSuspectCard(
+    contact: ContactSummary,
+    onClick: () -> Unit,
+) {
+    val reasonLabel = when (contact.suspectReason) {
+        "phone_only" -> "Nur Telefonnummer, kein Name"
+        "broadcast" -> "Broadcast-/Status-Kontakt"
+        "raw_jid" -> "Rohe JID ohne Namen"
+        "no_name" -> "Ohne Namen"
+        else -> "Prüfenswert"
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(
+                contact.displayName ?: "Unbenannt",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                reasonLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            val ids = contact.identifiers.filter { it.scheme != "name" }.take(4)
+                .joinToString(" · ") { "${schemeLabel(it.scheme)}: ${it.rawValue ?: it.value}" }
+            if (ids.isNotBlank()) {
+                Text(
+                    ids,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
+            if (contact.aliases.isNotEmpty()) {
+                Text(
+                    "Aliasse: " + contact.aliases.take(3).joinToString(" · ") { it.name },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                "Antippen zum Prüfen, Bearbeiten oder Zusammenführen",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }

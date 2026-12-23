@@ -74,6 +74,8 @@ fun LifeblogNavHost(container: AppContainer) {
                 onOpenPeople = { nav.navigateTab(AppDestination.PEOPLE) },
                 onOpenCalendar = { nav.navigateTab(AppDestination.CALENDAR) },
                 onOpenThreads = { nav.navigate(Routes.THREADS) },
+                onOpenReview = { nav.navigate(Routes.REVIEW) },
+                onOpenCollections = { nav.navigate(Routes.COLLECTIONS) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onSelectTab = selectTab,
             )
@@ -178,6 +180,9 @@ fun LifeblogNavHost(container: AppContainer) {
                 onKindChange = vm::setKind,
                 onCollectionChange = vm::setCollection,
                 onYearsChange = vm::setYears,
+                onChannelChange = vm::setChannel,
+                onContactChange = vm::setContact,
+                onSearchContacts = vm::searchContacts,
                 onReloadFilters = vm::loadFilters,
                 onLoadMore = vm::loadMore,
             )

@@ -115,6 +115,7 @@ data class ContactSummary(
     val names: List<ContactName>,
     val aliases: List<ContactName>,
     val identifiers: List<ContactIdentifier>,
+    val suspectReason: String? = null,
 )
 
 data class NameObservation(
@@ -337,6 +338,25 @@ data class ReviewSummary(
     val undated: Int,
     val emptyMessages: Int,
     val contactsNameless: Int,
+    val fuzzyGroups: Int = 0,
+)
+
+data class DuplicateMember(
+    val id: Int,
+    val channel: String?,
+    val subtype: String?,
+    val direction: String?,
+    val timestampUtc: String?,
+    val body: String?,
+    val sourceKey: String?,
+    val sourceDisplayName: String?,
+    val collectionName: String?,
+)
+
+data class DuplicateGroup(
+    val counterpartKey: String?,
+    val bodyNorm: String?,
+    val members: List<DuplicateMember>,
 )
 
 data class EntryDetail(
@@ -461,6 +481,7 @@ object ApiParser {
             names = names,
             aliases = aliases,
             identifiers = identifiers,
+            suspectReason = o.str("suspect_reason"),
         )
     }
 
@@ -791,7 +812,37 @@ object ApiParser {
             undated = o.optInt("undated", 0),
             emptyMessages = o.optInt("empty_messages", 0),
             contactsNameless = o.optInt("contacts_nameless", 0),
+            fuzzyGroups = o.optInt("fuzzy_groups", 0),
         )
+    }
+
+    fun duplicateGroups(json: String): List<DuplicateGroup> {
+        val o = JSONObject(json)
+        val arr = if (o.has("items")) o.optArray("items") else o.optArray("groups")
+        return arr.objects().map { g ->
+            DuplicateGroup(
+                counterpartKey = g.str("counterpart_key"),
+                bodyNorm = g.str("body_norm"),
+                members = g.optArray("members").objects().map { m ->
+                    DuplicateMember(
+                        id = m.optInt("id"),
+                        channel = m.str("channel"),
+                        subtype = m.str("subtype"),
+                        direction = m.str("direction"),
+                        timestampUtc = m.str("timestamp_utc"),
+                        body = m.str("body"),
+                        sourceKey = m.str("source_key"),
+                        sourceDisplayName = m.str("source_display_name"),
+                        collectionName = m.str("collection_name"),
+                    )
+                },
+            )
+        }
+    }
+
+    fun contactList(json: String): List<ContactSummary> {
+        val o = JSONObject(json)
+        return o.optArray("items").objects().map { contactSummary(it) }
     }
 
     fun reviewEntries(json: String): List<EntrySummary> {

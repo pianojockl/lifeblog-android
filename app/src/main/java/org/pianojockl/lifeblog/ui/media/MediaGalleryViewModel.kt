@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.pianojockl.lifeblog.AppContainer
 import org.pianojockl.lifeblog.data.CollectionInfo
+import org.pianojockl.lifeblog.data.ContactSummary
 import org.pianojockl.lifeblog.data.GalleryItem
 import org.pianojockl.lifeblog.data.YearInfo
 
@@ -20,6 +21,11 @@ data class MediaGalleryUiState(
     val kind: String? = null,
     val collectionSlug: String? = null,
     val years: Set<Int> = emptySet(),
+    val channel: String? = null,
+    val contactId: Int? = null,
+    val contactName: String? = null,
+    val contactCandidates: List<ContactSummary> = emptyList(),
+    val contactSearchLoading: Boolean = false,
     val collections: List<CollectionInfo> = emptyList(),
     val availableYears: List<YearInfo> = emptyList(),
     val loading: Boolean = true,
@@ -77,6 +83,35 @@ class MediaGalleryViewModel(private val container: AppContainer) : ViewModel() {
         reload()
     }
 
+    fun setChannel(channel: String?) {
+        if (_state.value.channel == channel) return
+        _state.update { it.copy(channel = channel) }
+        reload()
+    }
+
+    fun setContact(contactId: Int?, name: String?) {
+        if (_state.value.contactId == contactId) return
+        _state.update { it.copy(contactId = contactId, contactName = name) }
+        reload()
+    }
+
+    fun searchContacts(query: String) {
+        viewModelScope.launch {
+            _state.update { it.copy(contactSearchLoading = true) }
+            try {
+                val settings = container.settings.current()
+                val list = withContext(Dispatchers.IO) {
+                    container.api(settings).contacts(
+                        query = query.takeIf { it.isNotBlank() }, limit = 30,
+                    ).first
+                }
+                _state.update { it.copy(contactCandidates = list, contactSearchLoading = false) }
+            } catch (_: Exception) {
+                _state.update { it.copy(contactSearchLoading = false) }
+            }
+        }
+    }
+
     fun loadMore() {
         val s = _state.value
         if (s.loading || s.loadingMore || !s.hasMore || s.nextOffset == null) return
@@ -102,6 +137,8 @@ class MediaGalleryViewModel(private val container: AppContainer) : ViewModel() {
                         kind = current.kind,
                         collections = current.collectionSlug?.let { setOf(it) } ?: emptySet(),
                         years = current.years,
+                        channel = current.channel,
+                        contactId = current.contactId,
                         limit = 60,
                         offset = if (reset) 0 else (current.nextOffset ?: 0),
                     )

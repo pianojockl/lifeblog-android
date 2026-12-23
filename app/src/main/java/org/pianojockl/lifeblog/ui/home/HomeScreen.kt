@@ -12,13 +12,21 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -28,15 +36,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.components.EndOfListFooter
+import org.pianojockl.lifeblog.ui.components.LifeblogInlineError
+import org.pianojockl.lifeblog.ui.components.LifeblogSectionHeader
+import org.pianojockl.lifeblog.ui.components.LifeblogStatCard
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.timeline.EntryCard
@@ -51,6 +63,8 @@ fun HomeScreen(
     onOpenPeople: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenThreads: () -> Unit,
+    onOpenReview: () -> Unit = {},
+    onOpenCollections: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onSelectTab: (AppDestination) -> Unit,
 ) {
@@ -58,13 +72,13 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Lifeblog") },
+                title = { Text(stringResource(R.string.home_title)) },
                 actions = {
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Einstellungen")
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.action_settings))
                     }
                 },
             )
@@ -86,102 +100,134 @@ fun HomeScreen(
                     }
                 }
                 state.error?.let { err ->
-                    item(key = "error") {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "Fehler: $err",
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = onRefresh) { Text("Erneut") }
-                            }
-                        }
-                    }
+                    item(key = "error") { LifeblogInlineError(err, onRefresh) }
                 }
                 state.stats?.let { st ->
                     item(key = "stats-header") {
-                        Text(
-                            "Dein Archiv auf einen Blick",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        LifeblogSectionHeader(stringResource(R.string.home_overview))
                     }
                     item(key = "stats-grid-1") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatCard("Einträge", st.entriesTotal, Modifier.weight(1f))
-                            StatCard("Personen", st.contactsTotal, Modifier.weight(1f))
+                            LifeblogStatCard("Einträge", st.entriesTotal, Modifier.weight(1f))
+                            LifeblogStatCard("Personen", st.contactsTotal, Modifier.weight(1f))
                         }
                     }
                     item(key = "stats-grid-2") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatCard("Medien", st.attachmentsTotal, Modifier.weight(1f))
-                            StatCard("Quellen", st.sourcesTotal, Modifier.weight(1f))
+                            LifeblogStatCard("Medien", st.attachmentsTotal, Modifier.weight(1f))
+                            LifeblogStatCard("Quellen", st.sourcesTotal, Modifier.weight(1f))
                         }
                     }
                     item(key = "stats-grid-3") {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatCard("Import-Batches", st.collectionsTotal, Modifier.weight(1f))
-                            StatCard("Chats", st.threadsTotal, Modifier.weight(1f))
+                            LifeblogStatCard("Import-Batches", st.collectionsTotal, Modifier.weight(1f))
+                            LifeblogStatCard("Chats", st.threadsTotal, Modifier.weight(1f))
                         }
                     }
                     item(key = "stats-extra") {
                         Text(
-                            buildString {
-                                append("${st.entriesWithoutTime} Einträge ohne Datum")
-                                append(" · ${st.feedbackTotal} offene Feedback-Einträge")
-                                append(" · ${st.recordsTotal} Rohdatensätze")
-                            },
+                            "${st.entriesWithoutTime} Einträge ohne Datum · " +
+                                "${st.recordsTotal} Rohdatensätze",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
 
-                item(key = "quick-header") {
-                    Text(
-                        "Schnellzugriff",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                item(key = "quick-1") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onOpenArchive, modifier = Modifier.weight(1f)) {
-                            Text("Archiv durchsuchen")
-                        }
-                        OutlinedButton(onClick = onOpenPeople, modifier = Modifier.weight(1f)) {
-                            Text("Personen")
-                        }
-                    }
-                }
-                item(key = "quick-2") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onOpenCalendar, modifier = Modifier.weight(1f)) {
-                            Text("Kalender")
-                        }
-                        OutlinedButton(onClick = onOpenThreads, modifier = Modifier.weight(1f)) {
-                            Text("Chats & Gruppen")
+                state.review?.let { rv ->
+                    val openIssues = rv.feedbackOpen + rv.missingMedia + rv.undated +
+                        rv.emptyMessages + rv.fuzzyGroups + rv.contactsNameless
+                    if (openIssues > 0) {
+                        item(key = "review-card") {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                ),
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(
+                                        "Prüfmodus – offene Punkte",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        "${rv.feedbackOpen} Feedback · ${rv.missingMedia} fehlende Medien · " +
+                                            "${rv.undated} ohne Datum · ${rv.emptyMessages} leer · " +
+                                            "${rv.fuzzyGroups} Dubletten · ${rv.contactsNameless} Personen-Verdacht",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 3.dp),
+                                    )
+                                    Button(
+                                        onClick = onOpenReview,
+                                        modifier = Modifier.padding(top = 8.dp),
+                                    ) {
+                                        Icon(Icons.Default.RateReview, contentDescription = null,
+                                            modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Prüfmodus öffnen")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
+                item(key = "quick-header") {
+                    LifeblogSectionHeader(stringResource(R.string.home_quick_access))
+                }
+                item(key = "quick-1") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuickButton(
+                            text = stringResource(R.string.home_archive_button),
+                            icon = Icons.Default.List,
+                            onClick = onOpenArchive,
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickButton(
+                            text = stringResource(R.string.home_people_button),
+                            icon = Icons.Default.Person,
+                            onClick = onOpenPeople,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                item(key = "quick-2") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuickButton(
+                            text = stringResource(R.string.home_calendar_button),
+                            icon = Icons.Default.DateRange,
+                            onClick = onOpenCalendar,
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickButton(
+                            text = stringResource(R.string.home_threads_button),
+                            icon = Icons.Default.Chat,
+                            onClick = onOpenThreads,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                item(key = "quick-3") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuickButton(
+                            text = stringResource(R.string.home_review_button),
+                            icon = Icons.Default.RateReview,
+                            onClick = onOpenReview,
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickButton(
+                            text = stringResource(R.string.home_collections_button),
+                            icon = Icons.Default.Folder,
+                            onClick = onOpenCollections,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
                 item(key = "recent-header") {
-                    Text(
-                        "Letzte Einträge",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                    LifeblogSectionHeader(stringResource(R.string.home_recent))
                 }
                 if (state.recent.isEmpty() && !state.loading) {
                     item(key = "recent-empty") {
@@ -199,7 +245,9 @@ fun HomeScreen(
                     )
                 }
                 if (state.recent.isNotEmpty()) {
-                    item(key = "recent-footer") { EndOfListFooter("Das waren die neuesten Einträge") }
+                    item(key = "recent-footer") {
+                        EndOfListFooter("Das waren die neuesten Einträge")
+                    }
                 }
             }
             VerticalScrollbar(
@@ -211,22 +259,15 @@ fun HomeScreen(
 }
 
 @Composable
-private fun StatCard(label: String, value: Int, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.padding(12.dp)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                value.toString().reversed().chunked(3).joinToString(".").reversed(),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+private fun QuickButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedButton(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(8.dp)) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(text, maxLines = 2, style = MaterialTheme.typography.labelMedium)
     }
 }
