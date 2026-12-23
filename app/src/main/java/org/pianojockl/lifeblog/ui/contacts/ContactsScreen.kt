@@ -34,14 +34,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.data.ContactSummary
 import org.pianojockl.lifeblog.ui.components.EndOfListFooter
 import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
 import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
+import org.pianojockl.lifeblog.ui.components.LifeblogEmptyState
+import org.pianojockl.lifeblog.ui.components.LifeblogInlineError
+import org.pianojockl.lifeblog.ui.components.LifeblogLoadingState
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.schemeLabel
@@ -60,13 +65,13 @@ fun ContactsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Personen") },
+                title = { Text(stringResource(R.string.contacts_title)) },
                 actions = {
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Einstellungen")
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.action_settings))
                     }
                 },
             )
@@ -81,7 +86,7 @@ fun ContactsScreen(
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 singleLine = true,
-                placeholder = { Text("Name, Spitzname, Nummer oder E-Mail…") },
+                placeholder = { Text(stringResource(R.string.contacts_search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
@@ -92,28 +97,18 @@ fun ContactsScreen(
                 },
             )
             if (state.error != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Fehler: ${state.error}",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onRefresh) { Text("Erneut") }
-                }
+                LifeblogInlineError(
+                    message = state.error,
+                    onRetry = onRefresh,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
             }
             when {
                 state.loading && state.items.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    LifeblogLoadingState()
                 }
                 state.items.isEmpty() && state.error == null -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Keine Personen gefunden.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    LifeblogEmptyState(stringResource(R.string.contacts_empty))
                 }
                 else -> {
                     InfiniteScrollHandler(
@@ -134,7 +129,7 @@ fun ContactsScreen(
                             if (state.hasMore) {
                                 item(key = "loading-more") { LoadingMoreFooter(loading = true) }
                             } else if (state.items.isNotEmpty()) {
-                                item(key = "end-of-list") { EndOfListFooter("Ende der Personenliste") }
+                                item(key = "end-of-list") { EndOfListFooter(stringResource(R.string.contacts_end)) }
                             }
                         }
                         VerticalScrollbar(

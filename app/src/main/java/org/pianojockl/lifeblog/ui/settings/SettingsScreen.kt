@@ -32,9 +32,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.data.AppThemeMode
 
 @Composable
@@ -57,10 +59,10 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Einstellungen") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
             )
@@ -70,12 +72,12 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Text("Server", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.settings_server), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = url,
                 onValueChange = { url = it; onClearMessage() },
-                label = { Text("Server-URL") },
+                label = { Text(stringResource(R.string.settings_url)) },
                 placeholder = { Text("http://192.168.5.100:8765") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -84,17 +86,17 @@ fun SettingsScreen(
             OutlinedTextField(
                 value = tok,
                 onValueChange = { tok = it; onClearMessage() },
-                label = { Text("API-Token (optional)") },
+                label = { Text(stringResource(R.string.settings_token)) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onSave(url, tok) }) { Text("Speichern") }
+                Button(onClick = { onSave(url, tok) }) { Text(stringResource(R.string.settings_save)) }
                 OutlinedButton(onClick = { onTest(url, tok) }, enabled = !testing) {
                     if (testing) CircularProgressIndicator(modifier = Modifier.height(18.dp))
-                    else Text("Verbindung testen")
+                    else Text(stringResource(R.string.settings_test))
                 }
             }
             if (message != null) {
@@ -106,7 +108,7 @@ fun SettingsScreen(
                 )
             }
             Spacer(Modifier.height(24.dp))
-            Text("Darstellung", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.settings_display), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppThemeMode.values().forEach { mode ->

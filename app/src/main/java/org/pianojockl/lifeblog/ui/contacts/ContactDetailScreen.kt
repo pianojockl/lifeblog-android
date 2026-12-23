@@ -45,14 +45,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.data.ContactDetail
 import org.pianojockl.lifeblog.data.ContactIdentifier
 import org.pianojockl.lifeblog.data.ContactName
 import org.pianojockl.lifeblog.ui.channelLabel
 import org.pianojockl.lifeblog.ui.components.CollapsibleSection
+import org.pianojockl.lifeblog.ui.components.LifeblogErrorState
+import org.pianojockl.lifeblog.ui.components.LifeblogLoadingState
+import org.pianojockl.lifeblog.ui.components.LifeblogSectionHeader
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.formatTimeRange
@@ -73,6 +78,7 @@ fun ContactDetailScreen(
     onClearMergePreview: () -> Unit = {},
     onMerge: (Int) -> Unit,
     onSplit: (List<Pair<String, String>>, String?) -> Unit,
+    onOpenMedia: () -> Unit = {},
     onClearMessage: () -> Unit = {},
 ) {
     var showOverrideDialog by remember { mutableStateOf(false) }
@@ -83,15 +89,15 @@ fun ContactDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(state.detail?.summary?.displayName ?: "Person") },
+                title = { Text(state.detail?.summary?.displayName ?: stringResource(R.string.contact_detail_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.History, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.History, contentDescription = stringResource(R.string.action_refresh))
                     }
                 },
             )
@@ -99,17 +105,10 @@ fun ContactDetailScreen(
     ) { padding ->
         when {
             state.loading && state.detail == null -> {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                LifeblogLoadingState(Modifier.padding(padding))
             }
             state.error != null && state.detail == null -> {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = onRefresh) { Text("Erneut") }
-                    }
-                }
+                LifeblogErrorState(state.error, onRefresh, Modifier.padding(padding))
             }
             else -> {
                 val detail = state.detail
@@ -123,6 +122,7 @@ fun ContactDetailScreen(
                         onEditNotes = { showNotesDialog = true },
                         onMergeClick = { showMergeDialog = true },
                         onSplitClick = { showSplitDialog = true },
+                        onOpenMedia = onOpenMedia,
                     )
                 }
             }
@@ -434,13 +434,7 @@ private fun MergePreviewContent(current: ContactDetail, candidate: ContactDetail
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
-    )
+    LifeblogSectionHeader(text, Modifier.padding(top = 10.dp))
 }
 
 @Composable
@@ -453,6 +447,7 @@ private fun ContactDetailContent(
     onEditNotes: () -> Unit,
     onMergeClick: () -> Unit,
     onSplitClick: () -> Unit,
+    onOpenMedia: () -> Unit = {},
 ) {
     val s = detail.summary
     val listState = rememberLazyListState()
@@ -529,16 +524,23 @@ private fun ContactDetailContent(
                                 )
                             }
                         }
-                        OutlinedButton(
-                            onClick = { onOpenEntries(s.id) },
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(top = 6.dp),
-                        ) { Text("Alle Einträge anzeigen") }
+                        ) {
+                            OutlinedButton(onClick = onOpenMedia) {
+                                Text(stringResource(R.string.contact_media_button))
+                            }
+                            OutlinedButton(onClick = { onOpenEntries(s.id) }) {
+                                Text("Alle Einträge anzeigen")
+                            }
+                        }
                     }
                 }
             }
         }
 
-        item { SectionTitle("Namen im Lauf der Zeit") }
+        item { SectionTitle(stringResource(R.string.contact_names_history)) }
         if (s.names.isEmpty()) {
             item { Text("Keine Namensbeobachtungen gespeichert.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else {
@@ -548,7 +550,7 @@ private fun ContactDetailContent(
             }
         }
 
-        item { SectionTitle("Kontaktdaten") }
+        item { SectionTitle(stringResource(R.string.contact_contact_data)) }
         val selectableIdents = s.identifiers.filter { it.scheme != "name" }
         if (selectableIdents.isEmpty()) {
             item { Text("Keine Kontaktdaten gespeichert.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -574,7 +576,7 @@ private fun ContactDetailContent(
         }
 
         if (detail.threads.isNotEmpty()) {
-            item { SectionTitle("Chats & Gruppen") }
+            item { SectionTitle(stringResource(R.string.contact_threads)) }
             items(detail.threads.size) { idx ->
                 val t = detail.threads[idx]
                 Text(
@@ -591,7 +593,7 @@ private fun ContactDetailContent(
         if (detail.nameObservations.isNotEmpty() || detail.identifierObservations.isNotEmpty()) {
             item {
                 CollapsibleSection(
-                    title = "Beobachtete Änderungen",
+                    title = stringResource(R.string.contact_observations),
                     badge = "${detail.nameObservations.size + detail.identifierObservations.size}",
                     initiallyExpanded = false,
                 ) {

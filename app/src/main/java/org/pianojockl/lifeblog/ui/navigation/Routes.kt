@@ -18,4 +18,6 @@ object Routes {
     fun contact(id: Int) = "contact/$id"
     fun contactTimeline(id: Int) = "contactTimeline/$id"
     fun batchArchive(slug: String) = "batchArchive/$slug"
+    fun batchMedia(slug: String) = "batchMedia/$slug"
+    fun contactMedia(id: Int) = "mediaContact/$id"
 }

@@ -35,15 +35,21 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.data.EntrySummary
 import org.pianojockl.lifeblog.data.ThreadDetail
 import org.pianojockl.lifeblog.data.ThreadSummary
 import org.pianojockl.lifeblog.ui.channelLabel
 import org.pianojockl.lifeblog.ui.components.EndOfListFooter
 import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
+import org.pianojockl.lifeblog.ui.components.LifeblogEmptyState
+import org.pianojockl.lifeblog.ui.components.LifeblogErrorState
+import org.pianojockl.lifeblog.ui.components.LifeblogInlineError
+import org.pianojockl.lifeblog.ui.components.LifeblogLoadingState
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.formatDateTime
@@ -63,20 +69,20 @@ fun ThreadsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Chats & Gruppen") },
+                title = { Text(stringResource(R.string.threads_title)) },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                         }
                     }
                 },
                 actions = {
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Einstellungen")
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.action_settings))
                     }
                 },
             )
@@ -88,7 +94,7 @@ fun ThreadsScreen(
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 singleLine = true,
-                placeholder = { Text("Chat oder Gruppe suchen…") },
+                placeholder = { Text(stringResource(R.string.threads_search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
@@ -99,25 +105,15 @@ fun ThreadsScreen(
                 },
             )
             if (state.error != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f))
-                    TextButton(onClick = onRefresh) { Text("Erneut") }
-                }
+                LifeblogInlineError(state.error, onRefresh,
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
             }
             when {
                 state.loading && state.items.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    LifeblogLoadingState()
                 }
                 state.items.isEmpty() && state.error == null -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Keine Chats gefunden.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    LifeblogEmptyState(stringResource(R.string.threads_empty))
                 }
                 else -> {
                     InfiniteScrollHandler(
@@ -138,7 +134,7 @@ fun ThreadsScreen(
                             if (state.hasMore) {
                                 item(key = "loading-more") { LoadingMoreFooter(loading = true) }
                             } else if (state.items.isNotEmpty()) {
-                                item(key = "end-of-list") { EndOfListFooter("Ende der Chatliste") }
+                                item(key = "end-of-list") { EndOfListFooter(stringResource(R.string.threads_end)) }
                             }
                         }
                         VerticalScrollbar(
@@ -210,12 +206,12 @@ fun ThreadDetailScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
                     }
                 },
             )
@@ -223,17 +219,10 @@ fun ThreadDetailScreen(
     ) { padding ->
         when {
             state.loading && thread == null -> {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                LifeblogLoadingState(Modifier.padding(padding))
             }
             state.error != null && thread == null && state.items.isEmpty() -> {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = onRefresh) { Text("Erneut") }
-                    }
-                }
+                LifeblogErrorState(state.error, onRefresh, Modifier.padding(padding))
             }
             else -> {
                 InfiniteScrollHandler(
@@ -263,7 +252,7 @@ fun ThreadDetailScreen(
                         if (state.hasMore) {
                             item(key = "loading-more") { LoadingMoreFooter(loading = true) }
                         } else if (state.items.isNotEmpty()) {
-                            item(key = "end-of-list") { EndOfListFooter("Ende des Chats") }
+                            item(key = "end-of-list") { EndOfListFooter(stringResource(R.string.thread_end)) }
                         }
                     }
                     VerticalScrollbar(

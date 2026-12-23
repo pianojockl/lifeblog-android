@@ -59,11 +59,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.data.CalendarOccurrenceItem
 import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
+import org.pianojockl.lifeblog.ui.components.LifeblogInlineError
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.formatDate
 import org.pianojockl.lifeblog.ui.formatDateTime
@@ -168,14 +171,14 @@ fun CalendarScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Kalender") },
+                title = { Text(stringResource(R.string.calendar_title)) },
                 actions = {
-                    TextButton(onClick = onToday) { Text("Heute") }
+                    TextButton(onClick = onToday) { Text(stringResource(R.string.calendar_today)) }
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Einstellungen")
+                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.action_settings))
                     }
                 },
             )
@@ -188,7 +191,7 @@ fun CalendarScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onPrevious) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                 }
                 Text(
                     periodLabel,
@@ -201,7 +204,7 @@ fun CalendarScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Vor")
                 }
                 IconButton(onClick = { showJumpDialog = true }) {
-                    Icon(Icons.Default.DateRange, contentDescription = "Zu Datum springen")
+                    Icon(Icons.Default.DateRange, contentDescription = stringResource(R.string.calendar_jump_date))
                 }
             }
             Row(
@@ -231,17 +234,8 @@ fun CalendarScreen(
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp))
             }
             if (state.error != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Fehler: ${state.error}",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onRefresh) { Text("Erneut") }
-                }
+                LifeblogInlineError(state.error, onRefresh,
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
             }
             val today = LocalDate.now()
             val listState = rememberLazyListState()

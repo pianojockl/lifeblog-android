@@ -59,8 +59,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.data.Attachment
 import org.pianojockl.lifeblog.data.EntrySummary
 import org.pianojockl.lifeblog.ui.channelLabel
@@ -68,6 +70,9 @@ import org.pianojockl.lifeblog.ui.collections.SourcePickerDialog
 import org.pianojockl.lifeblog.ui.components.EndOfListFooter
 import org.pianojockl.lifeblog.ui.components.FullscreenImageDialog
 import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
+import org.pianojockl.lifeblog.ui.components.LifeblogEmptyState
+import org.pianojockl.lifeblog.ui.components.LifeblogInlineError
+import org.pianojockl.lifeblog.ui.components.LifeblogLoadingState
 import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
@@ -190,7 +195,7 @@ fun TimelineScreen(
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 singleLine = true,
-                placeholder = { Text("Archiv durchsuchen…") },
+                placeholder = { Text(stringResource(R.string.timeline_search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
@@ -231,32 +236,29 @@ fun TimelineScreen(
                 }
             }
             if (state.error != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Fehler: ${state.error}",
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onRefresh) { Text("Erneut") }
-                }
+                LifeblogInlineError(
+                    message = state.error,
+                    onRetry = onRefresh,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
             }
             when {
                 state.loading && state.items.isEmpty() -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    LifeblogLoadingState()
                 }
                 state.items.isEmpty() && state.error == null -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Keine Einträge gefunden.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (activeFilterCount > 0 || state.query.isNotBlank()) {
-                                TextButton(onClick = { showFilterSheet = true }) {
-                                    Text("Filter prüfen / zurücksetzen")
-                                }
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            stringResource(R.string.timeline_empty),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (activeFilterCount > 0 || state.query.isNotBlank()) {
+                            TextButton(onClick = { showFilterSheet = true }) {
+                                Text("Filter prüfen / zurücksetzen")
                             }
                         }
                     }
@@ -285,7 +287,7 @@ fun TimelineScreen(
                             if (state.hasMore) {
                                 item(key = "loading-more") { LoadingMoreFooter(loading = true) }
                             } else if (state.items.isNotEmpty()) {
-                                item(key = "end-of-list") { EndOfListFooter("Ende des Verlaufs") }
+                                item(key = "end-of-list") { EndOfListFooter(stringResource(R.string.timeline_end)) }
                             }
                         }
                         VerticalScrollbar(

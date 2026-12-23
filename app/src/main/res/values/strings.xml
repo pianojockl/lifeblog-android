@@ -44,4 +44,48 @@
     <string name="collections_title">Sammlungen &amp; Quellen</string>
     <string name="review_title">Prüfmodus &amp; Feedback</string>
     <string name="gallery_title">Medien-Galerie</string>
+
+    <string name="timeline_archive_title">Archiv</string>
+    <string name="timeline_entries_title">Einträge</string>
+    <string name="timeline_search_hint">Archiv durchsuchen…</string>
+    <string name="timeline_empty">Keine Einträge gefunden.</string>
+    <string name="timeline_end">Ende des Verlaufs</string>
+
+    <string name="contacts_title">Personen</string>
+    <string name="contacts_search_hint">Name, Spitzname, Nummer oder E-Mail…</string>
+    <string name="contacts_empty">Keine Personen gefunden.</string>
+    <string name="contacts_end">Ende der Personenliste</string>
+    <string name="contact_detail_title">Person</string>
+    <string name="contact_names_history">Namen im Lauf der Zeit</string>
+    <string name="contact_contact_data">Kontaktdaten</string>
+    <string name="contact_threads">Chats &amp; Gruppen</string>
+    <string name="contact_observations">Beobachtete Änderungen</string>
+    <string name="contact_media_button">Medien</string>
+
+    <string name="threads_title">Chats &amp; Gruppen</string>
+    <string name="threads_search_hint">Chat oder Gruppe suchen…</string>
+    <string name="threads_empty">Keine Chats gefunden.</string>
+    <string name="threads_end">Ende der Chatliste</string>
+    <string name="thread_end">Ende des Chats</string>
+
+    <string name="calendar_title">Kalender</string>
+    <string name="calendar_today">Heute</string>
+    <string name="calendar_jump_date">Zu Datum springen</string>
+
+    <string name="entry_detail_title">Eintrag</string>
+
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_server">Server</string>
+    <string name="settings_url">Server-URL</string>
+    <string name="settings_token">API-Token (optional)</string>
+    <string name="settings_save">Speichern</string>
+    <string name="settings_test">Verbindung testen</string>
+    <string name="settings_display">Darstellung</string>
+
+    <string name="filter_title">Filter</string>
+    <string name="action_reset_all">Alle zurücksetzen</string>
+    <string name="action_done">Fertig</string>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="action_save">Speichern</string>
+    <string name="error_prefix">Fehler</string>
 </resources>

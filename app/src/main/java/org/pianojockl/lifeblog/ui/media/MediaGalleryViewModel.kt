@@ -35,8 +35,19 @@ data class MediaGalleryUiState(
     val nextOffset: Int? = null,
 )
 
-class MediaGalleryViewModel(private val container: AppContainer) : ViewModel() {
-    private val _state = MutableStateFlow(MediaGalleryUiState())
+class MediaGalleryViewModel(
+    private val container: AppContainer,
+    initialContactId: Int? = null,
+    initialContactName: String? = null,
+    initialCollectionSlug: String? = null,
+) : ViewModel() {
+    private val _state = MutableStateFlow(
+        MediaGalleryUiState(
+            contactId = initialContactId,
+            contactName = initialContactName,
+            collectionSlug = initialCollectionSlug,
+        )
+    )
     val state: StateFlow<MediaGalleryUiState> = _state.asStateFlow()
     private var loadJob: Job? = null
 
@@ -53,7 +64,19 @@ class MediaGalleryViewModel(private val container: AppContainer) : ViewModel() {
                 val (cols, yrs) = withContext(Dispatchers.IO) {
                     api.collections() to api.years()
                 }
-                _state.update { it.copy(collections = cols, availableYears = yrs) }
+                val cid = _state.value.contactId
+                val resolvedName = if (cid != null && _state.value.contactName == null) {
+                    withContext(Dispatchers.IO) {
+                        runCatching { api.contactDetail(cid).summary.displayName }.getOrNull()
+                    }
+                } else null
+                _state.update {
+                    it.copy(
+                        collections = cols,
+                        availableYears = yrs,
+                        contactName = resolvedName ?: it.contactName,
+                    )
+                }
             } catch (_: Exception) {
                 // filter lists are optional; gallery still works without them
             }

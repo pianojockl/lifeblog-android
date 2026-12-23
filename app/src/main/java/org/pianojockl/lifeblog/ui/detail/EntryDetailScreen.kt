@@ -59,16 +59,20 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.LifeblogApp
+import org.pianojockl.lifeblog.R
 import org.pianojockl.lifeblog.data.Attachment
 import org.pianojockl.lifeblog.data.EntryDetail
 import org.pianojockl.lifeblog.data.MissingMedia
 import org.pianojockl.lifeblog.data.shareAttachment
 import org.pianojockl.lifeblog.ui.channelLabel
 import org.pianojockl.lifeblog.ui.components.CollapsibleSection
+import org.pianojockl.lifeblog.ui.components.LifeblogErrorState
+import org.pianojockl.lifeblog.ui.components.LifeblogLoadingState
 import org.pianojockl.lifeblog.ui.components.FullscreenImageDialog
 import org.pianojockl.lifeblog.ui.components.FullscreenVideoDialog
 import org.pianojockl.lifeblog.ui.components.InlineAudioPlayer
@@ -125,7 +129,7 @@ fun EntryDetailScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Eintrag")
+                        Text(stringResource(R.string.entry_detail_title))
                         if (position != null) {
                             Text(
                                 "${position.first} von ${position.second} · wischen zum Blättern",
@@ -137,7 +141,7 @@ fun EntryDetailScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
                 actions = {
@@ -148,7 +152,7 @@ fun EntryDetailScreen(
                         Icon(Icons.Default.Feedback, contentDescription = "Feedback geben")
                     }
                     IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
+                        Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh))
                     }
                 },
             )
@@ -156,17 +160,10 @@ fun EntryDetailScreen(
     ) { padding ->
         when {
             state.loading && state.detail == null -> {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                LifeblogLoadingState(Modifier.padding(padding))
             }
             state.error != null && state.detail == null -> {
-                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Fehler: ${state.error}", color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = onRefresh) { Text("Erneut") }
-                    }
-                }
+                LifeblogErrorState(state.error, onRefresh, Modifier.padding(padding))
             }
             else -> {
                 state.detail?.let {

@@ -199,6 +199,7 @@ fun LifeblogNavHost(container: AppContainer) {
                 onBack = { nav.popBackStack() },
                 onRefresh = vm::load,
                 onOpenBatch = { slug -> nav.navigate(Routes.batchArchive(slug)) },
+                onOpenBatchMedia = { slug -> nav.navigate(Routes.batchMedia(slug)) },
             )
         }
 
@@ -360,6 +361,7 @@ fun LifeblogNavHost(container: AppContainer) {
                 onClearMergePreview = vm::clearMergePreview,
                 onMerge = vm::mergeWith,
                 onSplit = vm::split,
+                onOpenMedia = { nav.navigate(Routes.contactMedia(id)) },
                 onClearMessage = vm::clearMessage,
             )
         }
@@ -398,6 +400,64 @@ fun LifeblogNavHost(container: AppContainer) {
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 title = "Einträge",
                 onBack = { nav.popBackStack() },
+            )
+        }
+
+        composable(
+            "mediaContact/{id}",
+            arguments = listOf(navArgument("id") { type = NavType.IntType }),
+        ) { entry ->
+            val id = entry.arguments?.getInt("id") ?: 0
+            val factory = remember(container, id) {
+                viewModelFactory {
+                    initializer {
+                        MediaGalleryViewModel(container, initialContactId = id)
+                    }
+                }
+            }
+            val vm: MediaGalleryViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            MediaGalleryScreen(
+                state = state,
+                onBack = { nav.popBackStack() },
+                onRefresh = vm::refresh,
+                onKindChange = vm::setKind,
+                onCollectionChange = vm::setCollection,
+                onYearsChange = vm::setYears,
+                onChannelChange = vm::setChannel,
+                onContactChange = vm::setContact,
+                onSearchContacts = vm::searchContacts,
+                onReloadFilters = vm::loadFilters,
+                onLoadMore = vm::loadMore,
+            )
+        }
+
+        composable(
+            "batchMedia/{slug}",
+            arguments = listOf(navArgument("slug") { type = NavType.StringType }),
+        ) { entry ->
+            val slug = entry.arguments?.getString("slug") ?: ""
+            val factory = remember(container, slug) {
+                viewModelFactory {
+                    initializer {
+                        MediaGalleryViewModel(container, initialCollectionSlug = slug)
+                    }
+                }
+            }
+            val vm: MediaGalleryViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            MediaGalleryScreen(
+                state = state,
+                onBack = { nav.popBackStack() },
+                onRefresh = vm::refresh,
+                onKindChange = vm::setKind,
+                onCollectionChange = vm::setCollection,
+                onYearsChange = vm::setYears,
+                onChannelChange = vm::setChannel,
+                onContactChange = vm::setContact,
+                onSearchContacts = vm::searchContacts,
+                onReloadFilters = vm::loadFilters,
+                onLoadMore = vm::loadMore,
             )
         }
 

@@ -59,6 +59,7 @@ fun CollectionsScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onOpenBatch: (String) -> Unit,
+    onOpenBatchMedia: (String) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var expanded by remember { mutableStateOf(setOf<String>()) }
@@ -105,6 +106,7 @@ fun CollectionsScreen(
                                     expanded = if (isExpanded) expanded - col.slug else expanded + col.slug
                                 },
                                 onOpenBatch = { onOpenBatch(col.slug) },
+                                onOpenMedia = { onOpenBatchMedia(col.slug) },
                             )
                         }
                     }
@@ -125,6 +127,7 @@ private fun CollectionCard(
     expanded: Boolean,
     onToggle: () -> Unit,
     onOpenBatch: () -> Unit,
+    onOpenMedia: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -206,10 +209,17 @@ private fun CollectionCard(
                             HorizontalDivider()
                         }
                     }
-                    OutlinedButton(
-                        onClick = onOpenBatch,
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(vertical = 10.dp),
-                    ) { Text("Einträge dieses Batches anzeigen") }
+                    ) {
+                        OutlinedButton(onClick = onOpenBatch) {
+                            Text("Einträge anzeigen")
+                        }
+                        OutlinedButton(onClick = onOpenMedia) {
+                            Text("Medien anzeigen")
+                        }
+                    }
                 }
             }
         }
