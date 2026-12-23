@@ -69,6 +69,8 @@ fun ContactDetailScreen(
     onSetOverride: (String?) -> Unit,
     onSetNotes: (String?) -> Unit = {},
     onSearchMerge: (String) -> Unit,
+    onPreviewMerge: (Int) -> Unit = {},
+    onClearMergePreview: () -> Unit = {},
     onMerge: (Int) -> Unit,
     onSplit: (List<Pair<String, String>>, String?) -> Unit,
     onClearMessage: () -> Unit = {},
@@ -218,53 +220,78 @@ fun ContactDetailScreen(
             delay(300)
             onSearchMerge(query)
         }
+        val preview = state.mergePreview
         AlertDialog(
-            onDismissRequest = { showMergeDialog = false },
-            title = { Text("Mit Person zusammenführen") },
+            onDismissRequest = {
+                showMergeDialog = false
+                onClearMergePreview()
+            },
+            title = { Text(if (preview == null) "Mit Person zusammenführen" else "Zusammenführen bestätigen") },
             text = {
                 Column {
-                    Text(
-                        "Alle Namen, Kontaktdaten und Einträge der ausgewählten Person werden in diese Person übernommen.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        label = { Text("Person suchen") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    )
-                    if (state.mergeLoading) {
-                        CircularProgressIndicator(Modifier.padding(8.dp))
+                    if (preview != null) {
+                        MergePreviewContent(current = detail, candidate = preview)
                     } else {
-                        LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                            items(state.mergeCandidates, key = { it.id }) { candidate ->
-                                Column(
-                                    Modifier.fillMaxWidth()
-                                        .clickable {
-                                            onMerge(candidate.id)
-                                            showMergeDialog = false
+                        Text(
+                            "Alle Namen, Kontaktdaten und Einträge der ausgewählten Person werden in diese Person übernommen.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            label = { Text("Person suchen") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        )
+                        if (state.mergeLoading || state.mergePreviewLoading) {
+                            CircularProgressIndicator(Modifier.padding(8.dp))
+                        } else {
+                            LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                                items(state.mergeCandidates, key = { it.id }) { candidate ->
+                                    Column(
+                                        Modifier.fillMaxWidth()
+                                            .clickable { onPreviewMerge(candidate.id) }
+                                            .padding(vertical = 8.dp),
+                                    ) {
+                                        Text(candidate.displayName ?: "Unbenannt",
+                                            fontWeight = FontWeight.SemiBold)
+                                        val sub = candidate.identifiers.take(2)
+                                            .joinToString(" · ") { it.rawValue ?: it.value }
+                                        if (sub.isNotBlank()) {
+                                            Text(sub, style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        .padding(vertical = 8.dp),
-                                ) {
-                                    Text(candidate.displayName ?: "Unbenannt",
-                                        fontWeight = FontWeight.SemiBold)
-                                    val sub = candidate.identifiers.take(2)
-                                        .joinToString(" · ") { it.rawValue ?: it.value }
-                                    if (sub.isNotBlank()) {
-                                        Text(sub, style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            "Antippen für Vorschau",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
                                     }
+                                    HorizontalDivider()
                                 }
-                                HorizontalDivider()
                             }
                         }
                     }
                 }
             },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { showMergeDialog = false }) { Text("Abbrechen") } },
+            confirmButton = {
+                if (preview != null) {
+                    TextButton(
+                        enabled = !state.busy,
+                        onClick = {
+                            onMerge(preview.summary.id)
+                            showMergeDialog = false
+                        },
+                    ) { Text("Zusammenführen") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    if (preview != null) onClearMergePreview()
+                    else showMergeDialog = false
+                }) { Text("Abbrechen") }
+            },
         )
     }
 
@@ -292,7 +319,7 @@ fun ContactDetailScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     )
-                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                    LazyColumn(Modifier.heightIn(max = 240.dp)) {
                         items(selectable) { ident ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable {
@@ -314,6 +341,19 @@ fun ContactDetailScreen(
                             }
                         }
                     }
+                    Text(
+                        buildString {
+                            append("Ausgewählt: ${selected.size} von ${selectable.size}")
+                            append(" · bei der ursprünglichen Person verbleiben ${selectable.size - selected.size}")
+                            if (selected.size >= selectable.size) {
+                                append(" – mindestens eine Kontaktdaten-Zeile muss übrig bleiben.")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected.size >= selectable.size) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
             },
             confirmButton = {
@@ -328,6 +368,66 @@ fun ContactDetailScreen(
                 ) { Text("Abtrennen") }
             },
             dismissButton = { TextButton(onClick = { showSplitDialog = false }) { Text("Abbrechen") } },
+        )
+    }
+}
+
+@Composable
+private fun MergePreviewContent(current: ContactDetail, candidate: ContactDetail) {
+    val cur = current.summary
+    val other = candidate.summary
+    fun identKey(scheme: String, value: String) = scheme + "|" + value
+    val curIds = cur.identifiers.filter { it.scheme != "name" }
+        .map { identKey(it.scheme, it.value) }.toSet()
+    val otherIds = other.identifiers.filter { it.scheme != "name" }
+    val common = otherIds.filter { identKey(it.scheme, it.value) in curIds }
+    val newIds = otherIds.filter { identKey(it.scheme, it.value) !in curIds }
+    val curNames = (listOfNotNull(cur.displayName) + cur.names.map { it.name }).map { it.lowercase() }.toSet()
+    val newNames = (listOfNotNull(other.displayName) + other.names.map { it.name })
+        .distinctBy { it.lowercase() }.filter { it.lowercase() !in curNames }
+    val curEntries = current.entryCounts.values.sum()
+    val otherEntries = candidate.entryCounts.values.sum()
+    Column {
+        Text("Zielperson: ${cur.displayName ?: "Unbenannt"}", fontWeight = FontWeight.SemiBold)
+        Text(
+            "Wird übernommen: ${other.displayName ?: "Unbenannt"}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        Text(
+            "Einträge: $curEntries + $otherEntries = ${curEntries + otherEntries}",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            "Kontaktdaten: ${common.size} bereits vorhanden, ${newIds.size} neu",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (common.isNotEmpty()) {
+            Text(
+                "Gemeinsam: " + common.take(3).joinToString(" · ") { it.rawValue ?: it.value },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        if (newIds.isNotEmpty()) {
+            Text(
+                "Neu: " + newIds.take(3).joinToString(" · ") { it.rawValue ?: it.value },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            "Namen: ${newNames.size} zusätzlich" +
+                if (newNames.isNotEmpty()) " (${newNames.take(3).joinToString(", ")})" else "",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Text(
+            "Die Zusammenführung wird im Merge-Protokoll gespeichert. Bitte prüfe, ob beide Personen wirklich dieselbe Person sind.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
         )
     }
 }

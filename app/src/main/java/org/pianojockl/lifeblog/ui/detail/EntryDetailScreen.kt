@@ -70,6 +70,7 @@ import org.pianojockl.lifeblog.data.shareAttachment
 import org.pianojockl.lifeblog.ui.channelLabel
 import org.pianojockl.lifeblog.ui.components.CollapsibleSection
 import org.pianojockl.lifeblog.ui.components.FullscreenImageDialog
+import org.pianojockl.lifeblog.ui.components.FullscreenVideoDialog
 import org.pianojockl.lifeblog.ui.components.InlineAudioPlayer
 import org.pianojockl.lifeblog.ui.components.InlineVideoPlayer
 import org.pianojockl.lifeblog.ui.components.RemoteImage
@@ -98,6 +99,7 @@ fun EntryDetailScreen(
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var fullscreenImage by remember { mutableStateOf<Pair<Attachment, String>?>(null) }
+    var fullscreenVideo by remember { mutableStateOf<Pair<Attachment, String>?>(null) }
     var dragTotal by remember { mutableFloatStateOf(0f) }
     val swipeThreshold = with(LocalDensity.current) { 72.dp.toPx() }
     val currentPrev by rememberUpdatedState(onPreviousEntry)
@@ -179,6 +181,7 @@ fun EntryDetailScreen(
                         },
                         onDeleteRequest = { showDeleteConfirm = true },
                         onOpenImage = { att, url -> fullscreenImage = att to url },
+                        onOpenVideo = { att, url -> fullscreenVideo = att to url },
                     )
                 }
             }
@@ -281,6 +284,13 @@ fun EntryDetailScreen(
             onDismiss = { fullscreenImage = null },
         )
     }
+    fullscreenVideo?.let { (att, url) ->
+        FullscreenVideoDialog(
+            attachment = att,
+            path = url,
+            onDismiss = { fullscreenVideo = null },
+        )
+    }
 }
 
 @Composable
@@ -303,6 +313,7 @@ private fun EntryDetailContent(
     onOpenFeedback: () -> Unit,
     onDeleteRequest: () -> Unit,
     onOpenImage: (Attachment, String) -> Unit,
+    onOpenVideo: (Attachment, String) -> Unit,
 ) {
     val e = detail.summary
     val listState = rememberLazyListState()
@@ -566,6 +577,7 @@ private fun EntryDetailContent(
                     attachment = contentAtts[idx],
                     thumbnails = thumbnails,
                     onOpenImage = onOpenImage,
+                    onOpenVideo = onOpenVideo,
                 )
             }
         } else if (thumbnails.isNotEmpty()) {
@@ -734,6 +746,7 @@ private fun AttachmentRow(
     attachment: Attachment,
     thumbnails: List<Attachment>,
     onOpenImage: (Attachment, String) -> Unit,
+    onOpenVideo: (Attachment, String) -> Unit,
 ) {
     val context = LocalContext.current
     val container = (context.applicationContext as LifeblogApp).container
@@ -772,12 +785,18 @@ private fun AttachmentRow(
                     path = url,
                     modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(12.dp)),
                 )
-                Text(
-                    "Tippen zum Abspielen und für die Steuerung",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Tippen zum Abspielen und für die Steuerung",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f).padding(top = 3.dp),
+                    )
+                    TextButton(onClick = { onOpenVideo(a, url) }) { Text("Vollbild") }
+                }
             }
             isAudio && url != null -> {
                 InlineAudioPlayer(path = url)

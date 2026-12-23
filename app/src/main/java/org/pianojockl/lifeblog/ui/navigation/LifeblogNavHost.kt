@@ -248,6 +248,8 @@ fun LifeblogNavHost(container: AppContainer) {
                 onSetOverride = vm::setOverride,
                 onSetNotes = vm::setNotes,
                 onSearchMerge = vm::searchMergeContacts,
+                onPreviewMerge = vm::previewMerge,
+                onClearMergePreview = vm::clearMergePreview,
                 onMerge = vm::mergeWith,
                 onSplit = vm::split,
                 onClearMessage = vm::clearMessage,

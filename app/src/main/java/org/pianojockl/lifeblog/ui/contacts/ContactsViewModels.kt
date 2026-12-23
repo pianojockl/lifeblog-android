@@ -100,6 +100,8 @@ data class ContactDetailState(
     val message: String? = null,
     val mergeCandidates: List<ContactSummary> = emptyList(),
     val mergeLoading: Boolean = false,
+    val mergePreview: ContactDetail? = null,
+    val mergePreviewLoading: Boolean = false,
     val lastSplitNewId: Int? = null,
 )
 
@@ -182,9 +184,31 @@ class ContactDetailViewModel(
         }
     }
 
+    fun previewMerge(otherId: Int) {
+        viewModelScope.launch {
+            _state.update { it.copy(mergePreviewLoading = true, mergePreview = null) }
+            try {
+                val settings = container.settings.current()
+                val other = withContext(Dispatchers.IO) {
+                    container.api(settings).contactDetail(otherId)
+                }
+                _state.update { it.copy(mergePreview = other, mergePreviewLoading = false) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(mergePreviewLoading = false,
+                        message = "Fehler: ${e.message ?: "Vorschau fehlgeschlagen"}")
+                }
+            }
+        }
+    }
+
+    fun clearMergePreview() {
+        _state.update { it.copy(mergePreview = null, mergePreviewLoading = false) }
+    }
+
     fun mergeWith(otherId: Int) {
         viewModelScope.launch {
-            _state.update { it.copy(busy = true, message = null, error = null) }
+            _state.update { it.copy(busy = true, message = null, error = null, mergePreview = null) }
             try {
                 val settings = container.settings.current()
                 val detail = withContext(Dispatchers.IO) {
@@ -192,6 +216,7 @@ class ContactDetailViewModel(
                 }
                 _state.update {
                     it.copy(detail = detail, busy = false, mergeCandidates = emptyList(),
+                        mergePreview = null, mergePreviewLoading = false,
                         message = "Person zusammengeführt")
                 }
             } catch (e: Exception) {
