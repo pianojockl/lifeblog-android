@@ -11,7 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.pianojockl.lifeblog.data.AppThemeMode
-import org.pianojockl.lifeblog.ui.LifeblogNavHost
+import org.pianojockl.lifeblog.ui.navigation.LifeblogNavHost
 import org.pianojockl.lifeblog.ui.theme.LifeblogTheme
 
 class MainActivity : ComponentActivity() {

@@ -62,8 +62,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.data.CalendarOccurrenceItem
+import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
-import org.pianojockl.lifeblog.ui.components.TopTab
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.formatDate
 import org.pianojockl.lifeblog.ui.formatDateTime
@@ -142,7 +142,7 @@ fun CalendarScreen(
     onRefresh: () -> Unit,
     onOpenEntry: (Int) -> Unit,
     onOpenSettings: () -> Unit,
-    onSelectTab: (TopTab) -> Unit,
+    onSelectTab: (AppDestination) -> Unit,
 ) {
     val context = LocalContext.current
     var showJumpDialog by remember { mutableStateOf(false) }
@@ -180,7 +180,7 @@ fun CalendarScreen(
                 },
             )
         },
-        bottomBar = { LifeblogBottomBar(selected = TopTab.CALENDAR, onSelect = onSelectTab) },
+        bottomBar = { LifeblogBottomBar(selected = AppDestination.CALENDAR, onSelect = onSelectTab) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Row(

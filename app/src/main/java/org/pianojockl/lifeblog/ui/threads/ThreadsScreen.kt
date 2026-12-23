@@ -44,9 +44,7 @@ import org.pianojockl.lifeblog.data.ThreadSummary
 import org.pianojockl.lifeblog.ui.channelLabel
 import org.pianojockl.lifeblog.ui.components.EndOfListFooter
 import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
-import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
-import org.pianojockl.lifeblog.ui.components.TopTab
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.formatDateTime
 import org.pianojockl.lifeblog.ui.timeline.EntryCard
@@ -59,13 +57,20 @@ fun ThreadsScreen(
     onLoadMore: () -> Unit,
     onOpenThread: (Int) -> Unit,
     onOpenSettings: () -> Unit,
-    onSelectTab: (TopTab) -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val listState = rememberLazyListState()
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Chats & Gruppen") },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Zurück")
+                        }
+                    }
+                },
                 actions = {
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Default.Refresh, contentDescription = "Aktualisieren")
@@ -76,7 +81,6 @@ fun ThreadsScreen(
                 },
             )
         },
-        bottomBar = { LifeblogBottomBar(selected = TopTab.THREADS, onSelect = onSelectTab) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             OutlinedTextField(

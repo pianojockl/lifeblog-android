@@ -15,6 +15,10 @@ data class ArchiveStats(
     val attachmentsTotal: Int,
     val contactsTotal: Int,
     val threadsTotal: Int,
+    val entriesWithoutTime: Int = 0,
+    val sourcesTotal: Int = 0,
+    val collectionsTotal: Int = 0,
+    val feedbackTotal: Int = 0,
 )
 
 class LifeblogApi(private val baseUrl: String, private val token: String,
@@ -124,8 +128,8 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
         }
     }
 
-    fun testConnection(): ArchiveStats {
-        val o = JSONObject(get("/api/v1/stats"))
+    private fun parseStats(text: String): ArchiveStats {
+        val o = JSONObject(text)
         return ArchiveStats(
             entriesTotal = o.optInt("entries_total"),
             recordsTotal = o.optInt("records_total"),
@@ -133,8 +137,16 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
             attachmentsTotal = o.optInt("attachments_total"),
             contactsTotal = o.optInt("contacts_total"),
             threadsTotal = o.optInt("threads_total"),
+            entriesWithoutTime = o.optInt("entries_without_time", 0),
+            sourcesTotal = o.optInt("sources_total", 0),
+            collectionsTotal = o.optInt("collections_total", 0),
+            feedbackTotal = o.optInt("feedback_total", 0),
         )
     }
+
+    fun testConnection(): ArchiveStats = parseStats(get("/api/v1/stats"))
+
+    fun stats(): ArchiveStats = parseStats(getCached("/api/v1/stats"))
 
     fun timeline(
         channel: String? = null,

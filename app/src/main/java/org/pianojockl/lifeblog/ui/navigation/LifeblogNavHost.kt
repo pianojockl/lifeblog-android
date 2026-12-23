@@ -1,4 +1,4 @@
-package org.pianojockl.lifeblog.ui
+package org.pianojockl.lifeblog.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,13 +17,16 @@ import androidx.navigation.navArgument
 import org.pianojockl.lifeblog.AppContainer
 import org.pianojockl.lifeblog.ui.calendar.CalendarScreen
 import org.pianojockl.lifeblog.ui.calendar.CalendarViewModel
-import org.pianojockl.lifeblog.ui.components.TopTab
+import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.contacts.ContactDetailScreen
 import org.pianojockl.lifeblog.ui.contacts.ContactDetailViewModel
 import org.pianojockl.lifeblog.ui.contacts.ContactsScreen
 import org.pianojockl.lifeblog.ui.contacts.ContactsViewModel
 import org.pianojockl.lifeblog.ui.detail.EntryDetailScreen
 import org.pianojockl.lifeblog.ui.detail.EntryDetailViewModel
+import org.pianojockl.lifeblog.ui.home.HomeScreen
+import org.pianojockl.lifeblog.ui.home.HomeViewModel
+import org.pianojockl.lifeblog.ui.more.MoreScreen
 import org.pianojockl.lifeblog.ui.settings.SettingsScreen
 import org.pianojockl.lifeblog.ui.settings.SettingsViewModel
 import org.pianojockl.lifeblog.ui.threads.ThreadDetailScreen
@@ -33,16 +36,8 @@ import org.pianojockl.lifeblog.ui.threads.ThreadsViewModel
 import org.pianojockl.lifeblog.ui.timeline.TimelineScreen
 import org.pianojockl.lifeblog.ui.timeline.TimelineViewModel
 
-private fun tabRoute(tab: TopTab): String = when (tab) {
-    TopTab.TIMELINE -> "timeline"
-    TopTab.CONTACTS -> "contacts"
-    TopTab.CALENDAR -> "calendar"
-    TopTab.THREADS -> "threads"
-}
-
-private fun NavHostController.navigateTab(tab: TopTab) {
-    val route = tabRoute(tab)
-    navigate(route) {
+private fun NavHostController.navigateTab(destination: AppDestination) {
+    navigate(destination.route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
@@ -52,10 +47,33 @@ private fun NavHostController.navigateTab(tab: TopTab) {
 @Composable
 fun LifeblogNavHost(container: AppContainer) {
     val nav = rememberNavController()
-    val selectTab: (TopTab) -> Unit = { nav.navigateTab(it) }
+    val selectTab: (AppDestination) -> Unit = { nav.navigateTab(it) }
 
-    NavHost(navController = nav, startDestination = "timeline") {
-        composable("timeline") {
+    NavHost(navController = nav, startDestination = Routes.HOME) {
+        composable(Routes.HOME) {
+            val factory = remember(container) {
+                viewModelFactory { initializer { HomeViewModel(container) } }
+            }
+            val vm: HomeViewModel = viewModel(factory = factory)
+            val state by vm.state.collectAsStateWithLifecycle()
+            HomeScreen(
+                state = state,
+                onRefresh = vm::load,
+                onOpenEntry = { id ->
+                    container.entryPager.setContext(state.recent.map { it.id }, id)
+                    nav.navigate(Routes.entry(id))
+                },
+                onOpenContact = { id -> nav.navigate(Routes.contact(id)) },
+                onOpenArchive = { nav.navigateTab(AppDestination.ARCHIVE) },
+                onOpenPeople = { nav.navigateTab(AppDestination.PEOPLE) },
+                onOpenCalendar = { nav.navigateTab(AppDestination.CALENDAR) },
+                onOpenThreads = { nav.navigate(Routes.THREADS) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onSelectTab = selectTab,
+            )
+        }
+
+        composable(Routes.ARCHIVE) {
             val factory = remember(container) {
                 viewModelFactory { initializer { TimelineViewModel(container) } }
             }
@@ -79,16 +97,17 @@ fun LifeblogNavHost(container: AppContainer) {
                 onLoadMore = vm::loadMore,
                 onOpenEntry = { id ->
                     container.entryPager.setContext(state.items.map { it.id }, id)
-                    nav.navigate("entry/$id")
+                    nav.navigate(Routes.entry(id))
                 },
-                onOpenContact = { id -> nav.navigate("contact/$id") },
-                onOpenSettings = { nav.navigate("settings") },
+                onOpenContact = { id -> nav.navigate(Routes.contact(id)) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onSelectTab = selectTab,
-                selectedTab = TopTab.TIMELINE,
+                selectedTab = AppDestination.ARCHIVE,
+                title = "Archiv",
             )
         }
 
-        composable("contacts") {
+        composable(Routes.PEOPLE) {
             val factory = remember(container) {
                 viewModelFactory { initializer { ContactsViewModel(container) } }
             }
@@ -99,13 +118,13 @@ fun LifeblogNavHost(container: AppContainer) {
                 onQueryChange = vm::onQueryChange,
                 onRefresh = vm::refresh,
                 onLoadMore = vm::loadMore,
-                onOpenContact = { id -> nav.navigate("contact/$id") },
-                onOpenSettings = { nav.navigate("settings") },
+                onOpenContact = { id -> nav.navigate(Routes.contact(id)) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onSelectTab = selectTab,
             )
         }
 
-        composable("calendar") {
+        composable(Routes.CALENDAR) {
             val factory = remember(container) {
                 viewModelFactory { initializer { CalendarViewModel(container) } }
             }
@@ -122,14 +141,22 @@ fun LifeblogNavHost(container: AppContainer) {
                 onRefresh = vm::refresh,
                 onOpenEntry = { id ->
                     container.entryPager.setContext(state.items.map { it.entryId }.distinct(), id)
-                    nav.navigate("entry/$id")
+                    nav.navigate(Routes.entry(id))
                 },
-                onOpenSettings = { nav.navigate("settings") },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onSelectTab = selectTab,
             )
         }
 
-        composable("threads") {
+        composable(Routes.MORE) {
+            MoreScreen(
+                onOpenThreads = { nav.navigate(Routes.THREADS) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onSelectTab = selectTab,
+            )
+        }
+
+        composable(Routes.THREADS) {
             val factory = remember(container) {
                 viewModelFactory { initializer { ThreadsViewModel(container) } }
             }
@@ -140,9 +167,9 @@ fun LifeblogNavHost(container: AppContainer) {
                 onQueryChange = vm::onQueryChange,
                 onRefresh = vm::refresh,
                 onLoadMore = vm::loadMore,
-                onOpenThread = { id -> nav.navigate("thread/$id") },
-                onOpenSettings = { nav.navigate("settings") },
-                onSelectTab = selectTab,
+                onOpenThread = { id -> nav.navigate(Routes.thread(id)) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                onBack = { nav.popBackStack() },
             )
         }
 
@@ -163,9 +190,9 @@ fun LifeblogNavHost(container: AppContainer) {
                 onLoadMore = vm::loadMore,
                 onOpenEntry = { eid ->
                     container.entryPager.setContext(state.items.map { it.id }, eid)
-                    nav.navigate("entry/$eid")
+                    nav.navigate(Routes.entry(eid))
                 },
-                onOpenContact = { cid -> nav.navigate("contact/$cid") },
+                onOpenContact = { cid -> nav.navigate(Routes.contact(cid)) },
             )
         }
 
@@ -184,7 +211,7 @@ fun LifeblogNavHost(container: AppContainer) {
             val nextId = pager.nextId(id)
             val position = pager.position(id)
             fun openSibling(newId: Int) {
-                nav.navigate("entry/$newId") {
+                nav.navigate(Routes.entry(newId)) {
                     popUpTo(entry.destination.id) { inclusive = true }
                 }
             }
@@ -192,7 +219,7 @@ fun LifeblogNavHost(container: AppContainer) {
                 state = state,
                 onBack = { nav.popBackStack() },
                 onRefresh = vm::load,
-                onOpenContact = { cid -> nav.navigate("contact/$cid") },
+                onOpenContact = { cid -> nav.navigate(Routes.contact(cid)) },
                 onSaveFeedback = vm::saveFeedback,
                 onDeleteFeedback = vm::deleteFeedback,
                 onClearFeedbackMessage = vm::clearFeedbackMessage,
@@ -216,8 +243,8 @@ fun LifeblogNavHost(container: AppContainer) {
                 state = state,
                 onBack = { nav.popBackStack() },
                 onRefresh = vm::load,
-                onOpenEntries = { cid -> nav.navigate("contactTimeline/$cid") },
-                onOpenContact = { cid -> nav.navigate("contact/$cid") },
+                onOpenEntries = { cid -> nav.navigate(Routes.contactTimeline(cid)) },
+                onOpenContact = { cid -> nav.navigate(Routes.contact(cid)) },
                 onSetOverride = vm::setOverride,
                 onSetNotes = vm::setNotes,
                 onSearchMerge = vm::searchMergeContacts,
@@ -255,16 +282,16 @@ fun LifeblogNavHost(container: AppContainer) {
                 onLoadMore = vm::loadMore,
                 onOpenEntry = { eid ->
                     container.entryPager.setContext(state.items.map { it.id }, eid)
-                    nav.navigate("entry/$eid")
+                    nav.navigate(Routes.entry(eid))
                 },
-                onOpenContact = { cid -> nav.navigate("contact/$cid") },
-                onOpenSettings = { nav.navigate("settings") },
+                onOpenContact = { cid -> nav.navigate(Routes.contact(cid)) },
+                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 title = "Einträge",
                 onBack = { nav.popBackStack() },
             )
         }
 
-        composable("settings") {
+        composable(Routes.SETTINGS) {
             val factory = remember(container) {
                 viewModelFactory { initializer { SettingsViewModel(container) } }
             }

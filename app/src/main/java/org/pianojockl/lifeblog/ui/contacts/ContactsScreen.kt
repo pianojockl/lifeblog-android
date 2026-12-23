@@ -40,9 +40,9 @@ import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.data.ContactSummary
 import org.pianojockl.lifeblog.ui.components.EndOfListFooter
 import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
+import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
-import org.pianojockl.lifeblog.ui.components.TopTab
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.schemeLabel
 
@@ -54,7 +54,7 @@ fun ContactsScreen(
     onLoadMore: () -> Unit,
     onOpenContact: (Int) -> Unit,
     onOpenSettings: () -> Unit,
-    onSelectTab: (TopTab) -> Unit,
+    onSelectTab: (AppDestination) -> Unit,
 ) {
     val listState = rememberLazyListState()
     Scaffold(
@@ -72,7 +72,7 @@ fun ContactsScreen(
             )
         },
         bottomBar = {
-            LifeblogBottomBar(selected = TopTab.CONTACTS, onSelect = onSelectTab)
+            LifeblogBottomBar(selected = AppDestination.PEOPLE, onSelect = onSelectTab)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {

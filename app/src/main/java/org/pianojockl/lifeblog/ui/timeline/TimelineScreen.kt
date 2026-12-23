@@ -68,10 +68,10 @@ import org.pianojockl.lifeblog.ui.collections.SourcePickerDialog
 import org.pianojockl.lifeblog.ui.components.EndOfListFooter
 import org.pianojockl.lifeblog.ui.components.FullscreenImageDialog
 import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
+import org.pianojockl.lifeblog.ui.components.AppDestination
 import org.pianojockl.lifeblog.ui.components.LifeblogBottomBar
 import org.pianojockl.lifeblog.ui.components.LoadingMoreFooter
 import org.pianojockl.lifeblog.ui.components.RemoteImage
-import org.pianojockl.lifeblog.ui.components.TopTab
 import org.pianojockl.lifeblog.ui.components.VerticalScrollbar
 import org.pianojockl.lifeblog.ui.directionLabel
 import org.pianojockl.lifeblog.ui.formatDateTime
@@ -138,8 +138,8 @@ fun TimelineScreen(
     onOpenEntry: (Int) -> Unit,
     onOpenContact: (Int) -> Unit,
     onOpenSettings: () -> Unit,
-    onSelectTab: ((TopTab) -> Unit)? = null,
-    selectedTab: TopTab = TopTab.TIMELINE,
+    onSelectTab: ((AppDestination) -> Unit)? = null,
+    selectedTab: AppDestination = AppDestination.ARCHIVE,
     title: String = "Verlauf",
     onBack: (() -> Unit)? = null,
 ) {
