@@ -60,6 +60,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.LifeblogApp
 import org.pianojockl.lifeblog.data.Attachment
@@ -661,11 +662,28 @@ private fun EntryDetailContent(
                     Column {
                         detail.sources.forEach { s ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                if (!s.collectionName.isNullOrBlank()) {
+                                    Text(
+                                        "Batch: ${s.collectionName}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                                 Text(
-                                    s.sourceKey ?: s.sourceKind ?: "unbekannte Quelle",
+                                    s.sourceDisplayName ?: s.sourceKey ?: s.sourceKind ?: "unbekannte Quelle",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
+                                if (!s.sourceKey.isNullOrBlank() && s.sourceKey != s.sourceDisplayName) {
+                                    Text(
+                                        s.sourceKey,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                                 Text(
                                     buildString {
                                         append(s.role ?: "")

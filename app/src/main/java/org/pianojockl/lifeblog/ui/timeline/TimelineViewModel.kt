@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import org.pianojockl.lifeblog.AppContainer
 import org.pianojockl.lifeblog.data.EntrySummary
+import org.pianojockl.lifeblog.data.CollectionInfo
 import org.pianojockl.lifeblog.data.SourceInfo
 import org.pianojockl.lifeblog.data.YearInfo
 
@@ -33,9 +34,13 @@ data class TimelineUiState(
     val direction: String? = null,
     val hideUndated: Boolean = false,
     val sourceKey: String? = null,
+    val collectionSlug: String? = null,
     val sources: List<SourceInfo> = emptyList(),
     val sourcesLoading: Boolean = false,
     val sourcesError: String? = null,
+    val collections: List<CollectionInfo> = emptyList(),
+    val collectionsLoading: Boolean = false,
+    val collectionsError: String? = null,
     val years: Set<Int> = emptySet(),
     val availableYears: List<YearInfo> = emptyList(),
     val yearsLoading: Boolean = false,
@@ -57,13 +62,41 @@ class TimelineViewModel(
     init {
         load(reset = true)
         loadSources()
+        loadCollections()
         loadYears()
     }
 
     fun refresh() {
         load(reset = true)
         loadSources()
+        loadCollections()
         loadYears()
+    }
+
+    fun loadCollections() {
+        if (_state.value.collectionsLoading) return
+        viewModelScope.launch {
+            _state.update { it.copy(collectionsLoading = true, collectionsError = null) }
+            try {
+                val settings = container.settings.current()
+                val list = withContext(Dispatchers.IO) { container.api(settings).collections() }
+                _state.update {
+                    it.copy(collections = list, collectionsLoading = false, collectionsError = null)
+                }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(collectionsLoading = false,
+                        collectionsError = e.message ?: "Batches konnten nicht geladen werden")
+                }
+            }
+        }
+    }
+
+    fun setCollection(slug: String?) {
+        val cur = _state.value
+        if (cur.collectionSlug == slug && cur.sourceKey == null) return
+        _state.update { it.copy(collectionSlug = slug, sourceKey = null) }
+        load(reset = true)
     }
 
     fun loadYears() {
@@ -107,8 +140,9 @@ class TimelineViewModel(
     }
 
     fun setSource(sourceKey: String?) {
-        if (_state.value.sourceKey == sourceKey) return
-        _state.update { it.copy(sourceKey = sourceKey) }
+        val cur = _state.value
+        if (cur.sourceKey == sourceKey && cur.collectionSlug == null) return
+        _state.update { it.copy(sourceKey = sourceKey, collectionSlug = null) }
         load(reset = true)
     }
 
@@ -176,6 +210,7 @@ class TimelineViewModel(
                         contactId = fixedContactId,
                         threadId = fixedThreadId,
                         sourceKey = current.sourceKey,
+                        collections = current.collectionSlug?.let { setOf(it) } ?: emptySet(),
                         from = current.from,
                         to = current.to,
                         entryType = current.entryType,

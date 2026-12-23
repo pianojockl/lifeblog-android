@@ -206,11 +206,28 @@ data class SourceInfo(
     val channel: String,
     val sourceKind: String?,
     val title: String?,
+    val displayName: String?,
+    val collectionSlug: String?,
+    val collectionName: String?,
     val status: String?,
     val recordCount: Int,
     val originalPath: String?,
     val archivedPath: String?,
     val notes: String?,
+)
+
+data class CollectionInfo(
+    val id: Int,
+    val slug: String,
+    val displayName: String,
+    val description: String?,
+    val archivedRoot: String?,
+    val sourceCount: Int,
+    val recordCount: Int,
+    val entryCount: Int,
+    val firstUtc: String?,
+    val lastUtc: String?,
+    val channels: Map<String, Int>,
 )
 
 data class MediaRequest(
@@ -257,6 +274,9 @@ data class ProvenanceSource(
     val recordType: String?,
     val sourceKey: String?,
     val sourceKind: String?,
+    val sourceDisplayName: String?,
+    val collectionSlug: String?,
+    val collectionName: String?,
     val originalPath: String?,
     val archivedPath: String?,
 )
@@ -488,17 +508,44 @@ object ApiParser {
     fun sources(json: String): List<SourceInfo> {
         val o = JSONObject(json)
         return o.optArray("items").objects().map {
+            val collection = it.optJSONObject("collection")
             SourceInfo(
                 id = it.optInt("id"),
                 sourceKey = it.str("source_key") ?: "",
                 channel = it.str("channel") ?: "",
                 sourceKind = it.str("source_kind"),
                 title = it.str("title"),
+                displayName = it.str("display_name") ?: it.str("title") ?: it.str("source_key"),
+                collectionSlug = collection?.str("slug"),
+                collectionName = collection?.str("display_name"),
                 status = it.str("status"),
                 recordCount = it.optInt("record_count", 0),
                 originalPath = it.str("original_path"),
                 archivedPath = it.str("archived_path"),
                 notes = it.str("notes"),
+            )
+        }
+    }
+
+    fun collections(json: String): List<CollectionInfo> {
+        val o = JSONObject(json)
+        return o.optArray("items").objects().map { c ->
+            val channels = mutableMapOf<String, Int>()
+            c.optJSONObject("channels")?.let { ch ->
+                for (key in ch.keys()) channels[key] = ch.optInt(key, 0)
+            }
+            CollectionInfo(
+                id = c.optInt("id"),
+                slug = c.str("slug") ?: "",
+                displayName = c.str("display_name") ?: c.str("slug") ?: "",
+                description = c.str("description"),
+                archivedRoot = c.str("archived_root"),
+                sourceCount = c.optInt("source_count", 0),
+                recordCount = c.optInt("record_count", 0),
+                entryCount = c.optInt("entry_count", 0),
+                firstUtc = c.str("first_utc"),
+                lastUtc = c.str("last_utc"),
+                channels = channels,
             )
         }
     }
@@ -576,6 +623,7 @@ object ApiParser {
             )
         }
         val sources = o.optArray("sources").objects().map {
+            val collection = it.optJSONObject("collection")
             ProvenanceSource(
                 role = it.str("role"),
                 matchMethod = it.str("match_method"),
@@ -584,6 +632,9 @@ object ApiParser {
                 recordType = it.str("record_type"),
                 sourceKey = it.str("source_key"),
                 sourceKind = it.str("source_kind"),
+                sourceDisplayName = it.str("source_display_name") ?: it.str("source_title") ?: it.str("source_key"),
+                collectionSlug = collection?.str("slug"),
+                collectionName = collection?.str("display_name"),
                 originalPath = it.str("original_path"),
                 archivedPath = it.str("archived_path"),
             )

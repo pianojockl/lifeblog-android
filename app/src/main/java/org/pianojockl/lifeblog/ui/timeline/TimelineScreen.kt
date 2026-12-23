@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import org.pianojockl.lifeblog.data.Attachment
 import org.pianojockl.lifeblog.data.EntrySummary
 import org.pianojockl.lifeblog.ui.channelLabel
+import org.pianojockl.lifeblog.ui.collections.SourcePickerDialog
 import org.pianojockl.lifeblog.ui.components.EndOfListFooter
 import org.pianojockl.lifeblog.ui.components.FullscreenImageDialog
 import org.pianojockl.lifeblog.ui.components.InfiniteScrollHandler
@@ -127,7 +128,9 @@ fun TimelineScreen(
     onDirectionChange: (String?) -> Unit,
     onHideUndatedChange: (Boolean) -> Unit = {},
     onSourceChange: (String?) -> Unit = {},
+    onCollectionChange: (String?) -> Unit = {},
     onReloadSources: () -> Unit = {},
+    onReloadCollections: () -> Unit = {},
     onYearsChange: (Set<Int>) -> Unit = {},
     onReloadYears: () -> Unit = {},
     onRefresh: () -> Unit,
@@ -149,13 +152,18 @@ fun TimelineScreen(
     val selectedSource = remember(state.sources, state.sourceKey) {
         state.sources.firstOrNull { it.sourceKey == state.sourceKey }
     }
-    val selectedSourceTitle: String? = selectedSource?.let { src ->
-        src.title?.takeIf { it.isNotBlank() } ?: src.sourceKey
+    val selectedSourceName: String? = selectedSource?.let { src ->
+        src.displayName?.takeIf { it.isNotBlank() }
+            ?: src.title?.takeIf { it.isNotBlank() } ?: src.sourceKey
     } ?: state.sourceKey
+    val selectedCollection = remember(state.collections, state.collectionSlug) {
+        state.collections.firstOrNull { it.slug == state.collectionSlug }
+    }
+    val selectedCollectionName: String? = selectedCollection?.displayName ?: state.collectionSlug
     val activeFilterCount = listOf(
         state.query.isNotBlank(), state.channel != null, state.sourceKey != null,
-        state.years.isNotEmpty(), state.entryType != null, state.direction != null,
-        state.from != null, state.to != null, state.hideUndated,
+        state.collectionSlug != null, state.years.isNotEmpty(), state.entryType != null,
+        state.direction != null, state.from != null, state.to != null, state.hideUndated,
     ).count { it }
 
     fun pickDate(initial: String?, onPicked: (String) -> Unit) {
@@ -228,6 +236,27 @@ fun TimelineScreen(
                 contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                item(key = "batch-filter") {
+                    FilterChip(
+                        selected = state.collectionSlug != null,
+                        onClick = { showSourceDialog = true },
+                        label = {
+                            Text(
+                                if (state.collectionSlug == null) "Batch…"
+                                else "Batch: ${selectedCollectionName ?: state.collectionSlug}",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Folder,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                }
                 item(key = "source-filter") {
                     FilterChip(
                         selected = state.sourceKey != null,
@@ -235,7 +264,7 @@ fun TimelineScreen(
                         label = {
                             Text(
                                 if (state.sourceKey == null) "Quelle…"
-                                else "Quelle: ${selectedSourceTitle ?: state.sourceKey}",
+                                else "Quelle: ${selectedSourceName ?: state.sourceKey}",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -285,6 +314,38 @@ fun TimelineScreen(
                     )
                 }
             }
+            if (state.collectionSlug != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Nur Batch: ${selectedCollectionName ?: state.collectionSlug}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (selectedCollection != null && !selectedCollection.description.isNullOrBlank()) {
+                            Text(
+                                selectedCollection.description,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { onCollectionChange(null) },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(Icons.Default.Clear, contentDescription = "Batch-Filter entfernen")
+                    }
+                }
+            }
             if (state.sourceKey != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
@@ -292,14 +353,14 @@ fun TimelineScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Nur Quelle: ${selectedSourceTitle ?: state.sourceKey}",
+                            "Nur Quelle: ${selectedSourceName ?: state.sourceKey}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (selectedSourceTitle != state.sourceKey) {
+                        if (selectedSourceName != state.sourceKey) {
                             Text(
                                 state.sourceKey,
                                 style = MaterialTheme.typography.labelSmall,
@@ -403,6 +464,7 @@ fun TimelineScreen(
                             onQueryChange("")
                             onChannelChange(null)
                             onSourceChange(null)
+                            onCollectionChange(null)
                             onYearsChange(emptySet())
                             onDateRangeChange(null, null)
                             onEntryTypeChange(null)
@@ -474,16 +536,25 @@ fun TimelineScreen(
     }
     if (showSourceDialog) {
         SourcePickerDialog(
+            collections = state.collections,
             sources = state.sources,
-            loading = state.sourcesLoading,
-            error = state.sourcesError,
-            selectedKey = state.sourceKey,
-            onSelect = { key ->
+            loading = state.sourcesLoading || state.collectionsLoading,
+            error = state.collectionsError ?: state.sourcesError,
+            selectedCollectionSlug = state.collectionSlug,
+            selectedSourceKey = state.sourceKey,
+            onSelectCollection = { slug ->
+                onCollectionChange(slug)
+                showSourceDialog = false
+            },
+            onSelectSource = { key ->
                 onSourceChange(key)
                 showSourceDialog = false
             },
             onDismiss = { showSourceDialog = false },
-            onReload = onReloadSources,
+            onReload = {
+                onReloadSources()
+                onReloadCollections()
+            },
         )
     }
     if (showYearDialog) {

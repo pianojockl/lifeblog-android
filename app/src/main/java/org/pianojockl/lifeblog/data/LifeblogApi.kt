@@ -142,6 +142,7 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
         contactId: Int? = null,
         threadId: Int? = null,
         sourceKey: String? = null,
+        collections: Set<String> = emptySet(),
         from: String? = null,
         to: String? = null,
         entryType: String? = null,
@@ -161,6 +162,7 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
                 if (contactId != null) put("contact_id", contactId.toString())
                 if (threadId != null) put("thread_id", threadId.toString())
                 if (!sourceKey.isNullOrBlank()) put("source_key", sourceKey)
+                if (collections.isNotEmpty()) put("collection", collections.sorted().joinToString(","))
                 if (!from.isNullOrBlank()) put("from", from)
                 if (!to.isNullOrBlank()) put("to", to)
                 if (!entryType.isNullOrBlank()) put("type", entryType)
@@ -176,6 +178,9 @@ class LifeblogApi(private val baseUrl: String, private val token: String,
     fun entryDetail(id: Int): EntryDetail = ApiParser.entryDetail(getCached("/api/v1/entries/$id"))
 
     fun sources(): List<SourceInfo> = ApiParser.sources(getCached("/api/v1/sources"))
+
+    fun collections(): List<CollectionInfo> =
+        ApiParser.collections(getCached("/api/v1/collections"))
 
     fun years(): List<YearInfo> = ApiParser.years(getCached("/api/v1/years"))
 
