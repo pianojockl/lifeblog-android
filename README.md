@@ -29,19 +29,33 @@ Phase 2).
   contacts, details) are cached as JSON files and used when the server is
   unreachable.
 
+## APK herunterladen
+
+Nach jedem grünen Build auf `main` wird ein minifizierter Release-Build
+(R8 + Resource-Shrinking) als Rolling Release `latest` aktualisiert:
+
+**[lifeblog.apk herunterladen](https://github.com/pianojockl/lifeblog-android/releases/download/latest/lifeblog.apk)**
+
+- Signiert mit dem CI-Debug-Keystore, damit Test-APKs über bestehende
+  Installationen aktualisieren.
+- `lifeblog-<version>.apk` und `mapping.txt.gz` liegen ebenfalls im Release.
+- Installation: Datei aufs Gerät kopieren und öffnen, oder
+  `adb install -r lifeblog.apk`.
+
 ## Build & install
 
 There is no Android SDK on the FreeBSD workstation; builds/tests/lint run on
 GitHub Actions (`.github/workflows/android.yml`). The workflow uploads a
-versioned debug APK artifact on every push to `main` and creates a release
-for `v*` tags.
+minified release APK (`lifeblog-<version>.apk`, `lifeblog.apk`, `mapping.txt.gz`)
+on every push to `main` and updates the rolling `latest` release; `v*` tags
+create a versioned release.
 
 ```bash
 # locally, on a machine with Android SDK:
-./gradlew assembleDebug testDebugUnitTest lintDebug
+./gradlew assembleRelease testDebugUnitTest lintDebug
 
-# install on device:
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+# install on device (download from the release first):
+adb install -r lifeblog.apk
 ```
 
 Configure the server URL in the app (defaults to the LAN address). For
